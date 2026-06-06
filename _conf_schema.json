@@ -1,0 +1,81 @@
+{
+  "osu": {
+    "description": "osu! API 配置",
+    "type": "object",
+    "items": {
+      "api_key": {
+        "description": "osu! legacy API key",
+        "type": "string",
+        "default": "",
+        "hint": "用于 /osu profile 和 /osu recent。请在 osu! 官网申请 legacy API key。",
+        "obvious_hint": true
+      },
+      "user_agent": {
+        "description": "osu! API 请求 User-Agent",
+        "type": "string",
+        "default": "yuuri"
+      }
+    }
+  },
+  "cat_api": {
+    "description": "TheCatAPI 配置",
+    "type": "object",
+    "items": {
+      "api_key": {
+        "description": "TheCatAPI API key",
+        "type": "string",
+        "default": "",
+        "hint": "用于 /meow 获取随机猫猫图。留空时会不带 key 请求接口。",
+        "obvious_hint": true
+      },
+      "user_agent": {
+        "description": "TheCatAPI 请求 User-Agent",
+        "type": "string",
+        "default": "yuuri"
+      }
+    }
+  },
+  "database": {
+    "description": "SQL Server 数据库配置",
+    "type": "object",
+    "items": {
+      "server": {
+        "description": "SQL Server 地址",
+        "type": "string",
+        "default": "localhost"
+      },
+      "port": {
+        "description": "SQL Server 端口",
+        "type": "int",
+        "default": 1433
+      },
+      "database": {
+        "description": "数据库名",
+        "type": "string",
+        "default": "forYuuri"
+      },
+      "username": {
+        "description": "数据库用户名",
+        "type": "string",
+        "default": ""
+      },
+      "password": {
+        "description": "数据库密码",
+        "type": "string",
+        "default": "",
+        "obvious_hint": true
+      },
+      "driver": {
+        "description": "ODBC Driver 名称",
+        "type": "string",
+        "default": "ODBC Driver 17 for SQL Server",
+        "hint": "例如 ODBC Driver 17 for SQL Server 或 ODBC Driver 18 for SQL Server。"
+      },
+      "trust_server_certificate": {
+        "description": "信任服务器证书",
+        "type": "bool",
+        "default": true
+      }
+    }
+  }
+}

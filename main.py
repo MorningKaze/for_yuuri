@@ -1,0 +1,250 @@
+from pathlib import Path
+
+from astrbot.api.event import filter, AstrMessageEvent
+from astrbot.api.star import Context, Star, register
+from astrbot.api import AstrBotConfig, logger
+import astrbot.api.message_components as Comp
+from .commands.mcmod_search import search_mcmod
+from .commands.meow import configure_cat_api, get_cat_pic_url
+from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_command
+from .commands.server_list import build_server_status_render_data, query_server_status
+from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
+
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.0.0")
+class MyPlugin(Star):
+    def __init__(self, context: Context, config: AstrBotConfig):
+        super().__init__(context)
+        self.config = config
+        self._apply_config()
+
+    def _apply_config(self):
+        osu_config = self.config.get("osu", {})
+        configure_osu_api(
+            api_key=osu_config.get("api_key", ""),
+            user_agent=osu_config.get("user_agent", "yuuri"),
+        )
+
+        cat_config = self.config.get("cat_api", {})
+        configure_cat_api(
+            api_key=cat_config.get("api_key", ""),
+            user_agent=cat_config.get("user_agent", "yuuri"),
+        )
+
+        database_config = self.config.get("database", {})
+        configure_database(DatabaseConfig(
+            server=database_config.get("server", "localhost"),
+            port=int(database_config.get("port", 1433)),
+            database=database_config.get("database", "forYuuri"),
+            username=database_config.get("username", ""),
+            password=database_config.get("password", ""),
+            driver=database_config.get("driver", "ODBC Driver 17 for SQL Server"),
+            trust_server_certificate=bool(database_config.get("trust_server_certificate", True)),
+        ))
+
+    async def initialize(self):
+        """可选择实现异步的插件初始化方法，当实例化该插件类之后会自动调用该方法。"""
+
+    # 注册指令的装饰器。指令名为 helloworld。注册成功后，发送 `/helloworld` 就会触发这个指令，并回复 `你好, {user_name}!`
+    @filter.command("helloworld")
+    async def helloworld(self, event: AstrMessageEvent):
+        """这是一个 hello world 指令""" # 这是 handler 的描述，将会被解析方便用户了解插件内容。建议填写。
+        user_name = event.get_sender_name()
+        message_str = event.message_str # 用户发的纯文本消息字符串
+        message_chain = event.get_messages() # 用户所发的消息的消息链 # from astrbot.api.message_components import *
+        logger.info(message_chain)
+        yield event.plain_result(f"Hello, {user_name}, 你发了 {message_str}!") # 发送一条纯文本消息
+
+    # 指令名:s(search) 发送/s str 就会触发这个指令 并在mc百科(mcmod.cn)搜索str
+    @filter.command("s")
+    async def search_mcmod(self, event: AstrMessageEvent):
+        """在 MC百科(mcmod.cn)搜索 Mod/整合包。用法：/s 关键词"""
+        message_str = event.message_str.strip()
+        parts = message_str.split(maxsplit=1)
+
+        if len(parts) < 2 or not parts[1].strip():
+            yield event.plain_result("请输入要搜索的内容，例如：/s 工业时代2")
+            return
+
+        keyword = parts[1].strip()
+
+        try:
+            results = search_mcmod(keyword)
+        except Exception as e:
+            logger.error(f"MC百科搜索失败：{e}")
+            yield event.plain_result("搜索 MC百科时出错，请稍后再试。")
+            return
+
+        if not results:
+            yield event.plain_result(f"没有在 MC百科找到与「{keyword}」相关的 Mod/整合包。")
+            return
+
+        result_text = "\n".join(
+            f"{index}. {title}\n{url}"
+            for index, (title, url) in enumerate(results, start=1)
+        )
+        yield event.plain_result(f"MC百科搜索：{keyword}\n{result_text}")
+
+    @filter.command("osu")
+    async def osu(self, event: AstrMessageEvent):
+        """查询 osu! 相关数据。用法：/osu bind/profile/recent/unbind"""
+        message_str = event.message_str.strip()
+        parts = message_str.split()
+        args = parts[1:] if len(parts) > 1 else []
+        qq = self._get_sender_id(event)
+
+        try:
+            if args and args[0].lower() == "recent":
+                data = get_recent_render_data(qq)
+                if not data.get("ok"):
+                    yield event.plain_result(data.get("message", "未查询到最近（24h 内）游玩数据~"))
+                    return
+
+                image_url = await self.html_render(
+                    self._load_template("osu_recent.html"),
+                    data,
+                    options={
+                        "type": "png",
+                        "full_page": False,
+                        "omit_background": True,
+                        "animations": "disabled",
+                        "clip": {
+                            "x": 0,
+                            "y": 0,
+                            "width": 920,
+                            "height": 620,
+                        },
+                    },
+                )
+                yield event.image_result(image_url)
+                return
+
+            result = handle_osu_command(args, qq)
+        except Exception as e:
+            logger.error(f"osu 指令执行失败：{e}")
+            yield event.plain_result("osu 指令执行失败，请稍后再试。")
+            return
+
+        yield event.plain_result(result)
+
+    @filter.command("meow")
+    async def meow(self, event: AstrMessageEvent):
+        """发出一张猫猫图。用法：/meow"""
+        try:
+            cat_pic_url = get_cat_pic_url()
+            logger.info(f"这次获取到的猫猫图的 url: {cat_pic_url}")
+        except Exception as e:
+            logger.error(f"获取猫猫图失败：{e}")
+            yield event.plain_result("猫猫暂时跑丢了，请稍后再试~")
+            return
+
+        chain = [
+            Comp.Plain("\u200b喵~\n随着一声猫叫 一张猫猫图掉了出来~\n"),
+            Comp.Image.fromURL(cat_pic_url),
+        ]
+        yield event.chain_result(chain)
+
+    @filter.command("list")
+    async def list_server(self, event: AstrMessageEvent):
+        """查询 Minecraft 服务器状态。用法：/list [服务器名]"""
+        message_str = event.message_str.strip()
+        parts = message_str.split()
+        args = parts[1:] if len(parts) > 1 else []
+
+        try:
+            with SqlOps() as sql:
+                sql.create_tables()
+
+                if not args:
+                    servers = sql.list_server() or []
+                    if not servers:
+                        yield event.plain_result("目前没有可查询服务器~")
+                        return
+
+                    result = "目前可查询服务器: \n"
+                    result += "".join(
+                        f"{index}. {server_name}\n"
+                        for index, server_name in enumerate(servers, start=1)
+                    )
+                    result += "查询指令 /list 服务器名"
+                    yield event.plain_result(result)
+                    return
+
+                server_name = args[0]
+                ip = sql.get_ip(server_name)
+
+            if ip == "null":
+                yield event.plain_result(f"没有找到\"{server_name}\"这个服务器QAQ")
+                return
+
+            status = query_server_status(ip)
+            render_data = build_server_status_render_data(server_name, status)
+            image_url = await self.html_render(
+                self._load_template("mc_server_status.html"),
+                render_data,
+                options={
+                    "type": "png",
+                    "full_page": False,
+                    "omit_background": True,
+                    "animations": "disabled",
+                    "clip": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 760,
+                        "height": 470,
+                    },
+                },
+            )
+            yield event.image_result(image_url)
+        except Exception as e:
+            logger.error(f"查询服务器状态失败：{e}")
+            yield event.plain_result("查询失败喵~")
+
+    def _load_template(self, template_name: str) -> str:
+        template_path = Path(__file__).parent / "resources" / "templates" / template_name
+        return template_path.read_text(encoding="utf-8")
+
+    def _get_sender_id(self, event: AstrMessageEvent) -> str:
+        """兼容不同 AstrBot 事件实现，尽量获取发送者 QQ/ID。"""
+        for method_name in ("get_sender_id", "get_sender_user_id"):
+            method = getattr(event, method_name, None)
+            if callable(method):
+                sender_id = method()
+                if sender_id is not None:
+                    return str(sender_id)
+
+        sender_id = getattr(event, "sender_id", None)
+        if sender_id is not None:
+            return str(sender_id)
+
+        sender = getattr(event, "sender", None)
+        if sender is not None:
+            sender_id = getattr(sender, "id", None) or getattr(sender, "user_id", None)
+            if sender_id is not None:
+                return str(sender_id)
+
+        return event.get_sender_name()
+
+    @filter.command("testdb")
+    async def test_db(self, event: AstrMessageEvent):
+        """测试数据库连接，并返回 serverTable 中的服务器列表。"""
+        try:
+            with SqlOps() as sql:
+                sql.create_tables()
+                servers = sql.list_server()
+        except Exception as e:
+            logger.error(f"数据库测试失败：{e}")
+            yield event.plain_result("数据库连接或查询失败，请检查 SQL Server、ODBC Driver 和数据库配置。")
+            return
+
+        if not servers:
+            yield event.plain_result("数据库连接成功，但 serverTable 中没有数据。")
+            return
+
+        result_text = "\n".join(
+            f"{index}. {server_name}"
+            for index, server_name in enumerate(servers, start=1)
+        )
+        yield event.plain_result(f"数据库连接成功，serverTable 当前服务器列表：\n{result_text}")
+
+    async def terminate(self):
+        """可选择实现异步的插件销毁方法，当插件被卸载/停用时会调用。"""

@@ -1,0 +1,268 @@
+# astrbot-plugin-for-yuuri  
+
+一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
+
+> 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
+
+## 功能列表
+
+| 指令 | 功能 | 说明 |
+| --- | --- | --- |
+| `/s 关键词` | MC百科搜索 | 搜索 MC百科中的 Mod、整合包、物品等条目，并优先展示整合包结果。 |
+| `/osu` | osu! 帮助 | 查看 osu! 相关子命令。 |
+| `/osu bind xxx` | 绑定 osu! ID | 将当前 QQ/用户 ID 与 osu! ID 绑定。 |
+| `/osu unbind` | 解绑 osu! ID | 解除当前用户的 osu! 绑定。 |
+| `/osu profile` | 查询 osu! 档案 | 查询已绑定用户的 osu!std 基本信息。 |
+| `/osu recent` | 查询最近游玩 | 查询最近 24 小时内的游玩记录，并渲染为图片。 |
+| `/meow` | 猫猫图 | 从 TheCatAPI 获取一张猫猫图并发送。 |
+| `/list` | 服务器列表 | 查看数据库中已配置的 Minecraft 服务器。 |
+| `/list 服务器名` | 服务器状态 | 查询指定 Minecraft 服务器在线状态，并渲染为图片。 |
+| `/testdb` | 数据库测试 | 测试 SQL Server 连接并列出 `serverTable` 中的服务器。 |
+| `/helloworld` | 示例指令 | AstrBot 插件模板保留的示例指令。 |
+
+## 功能说明
+
+### MC百科搜索 `/s`
+
+示例：
+
+```text
+/s GTNH
+/s 工业时代2
+```
+
+搜索逻辑：
+
+- 会先搜索 MC百科整合包结果。
+- 再搜索普通结果。
+- 自动合并并去重。
+- 优先显示整合包 `/modpack/`。
+- 当前会保留 `/class/`、`/modpack/`、`/item/` 结果。
+- 会过滤教程 `/post/` 和分类页 `/class/category/`。
+
+### osu! 查询 `/osu`
+
+示例：
+
+```text
+/osu bind your_osu_id
+/osu profile
+/osu recent
+/osu unbind
+```
+
+`/osu recent` 会调用 osu! legacy API 获取最近游玩记录，并使用 HTML 模板渲染为图片。
+
+模板位置：
+
+```text
+resources/templates/osu_recent.html
+```
+
+> 注意：目前仅支持 osu!std，且 recent 数据来自 osu! legacy API 的最近 24 小时记录。
+
+### 猫猫图 `/meow`
+
+示例：
+
+```text
+/meow
+```
+
+会调用 TheCatAPI 获取一张随机猫猫图，并以一条消息链发送文字和图片。
+
+### Minecraft 服务器查询 `/list`
+
+示例：
+
+```text
+/list
+/list GSE
+```
+
+`/list` 会列出数据库中已配置的服务器名。
+
+`/list 服务器名` 会通过 Minecraft Server List Ping 协议查询服务器状态，并渲染为图片。
+
+模板位置：
+
+```text
+resources/templates/mc_server_status.html
+```
+
+当前服务器状态查询包含：
+
+- 服务器名
+- 地址
+- 在线人数 / 最大人数
+- 版本名称
+- 玩家 sample 列表，如果服务器公开
+- 服务器 favicon，如果服务器返回
+
+> 已按当前需求移除 RCON 查询逻辑。由于高版本 Minecraft 服务器可能匿名化或隐藏玩家 sample，因此有时只能显示在线人数，无法显示具体玩家名。
+
+## 项目结构
+
+```text
+ForYuuri/
+├─ main.py                         # AstrBot 插件入口与命令注册
+├─ metadata.yaml                   # AstrBot 插件元数据
+├─ README.md
+├─ LICENSE
+├─ logo.png
+├─ _conf_schema.json               # AstrBot 可视化配置 Schema
+├─ commands/                       # 指令业务逻辑
+│  ├─ __init__.py
+│  ├─ mcmod_search.py              # MC百科搜索
+│  ├─ meow.py                      # 猫猫图
+│  ├─ osu.py                       # osu! 查询与绑定
+│  └─ server_list.py               # Minecraft 服务器状态查询
+├─ utils/
+│  ├─ __init__.py
+│  └─ sql_ops.py                   # SQL Server 数据库操作
+└─ resources/
+   └─ templates/
+      ├─ osu_recent.html           # osu! recent 图片模板
+      └─ mc_server_status.html     # Minecraft 服务器状态图片模板
+```
+
+## 依赖与环境
+
+### 基础环境
+
+- AstrBot
+- Python 3.10+，建议与 AstrBot 运行环境保持一致
+
+### Python 依赖
+
+本插件大部分网络请求使用 Python 标准库。
+
+数据库功能需要：
+
+```powershell
+pip install pyodbc
+```
+
+### SQL Server / ODBC Driver
+
+数据库工具使用 `pyodbc` 连接 SQL Server，需要运行环境安装 Microsoft ODBC Driver for SQL Server。
+
+当前数据库连接配置通过 AstrBot 插件配置管理，配置 Schema 位于：
+
+```text
+_conf_schema.json
+```
+
+首次加载插件后，AstrBot 会根据该 Schema 在管理面板中生成可视化配置项，并在 `data/config/` 下生成对应插件配置文件。
+
+默认配置为：
+
+```text
+server: localhost
+port: 1433
+database: forYuuri
+username: 空
+password: 空
+driver: ODBC Driver 17 for SQL Server
+trust_server_certificate: true
+```
+
+如你的机器安装的是其他版本驱动，例如 `ODBC Driver 18 for SQL Server`，请在 AstrBot 插件配置页面修改 `database.driver`。
+
+## 数据库表
+
+插件会在需要时调用 `SqlOps.create_tables()` 创建以下表：
+
+### `osuTable`
+
+用于 osu! 绑定。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `VARCHAR(32)` | osu! ID，主键 |
+| `qq` | `VARCHAR(32)` | QQ/用户 ID |
+
+### `serverTable`
+
+用于 Minecraft 服务器列表。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `name` | `VARCHAR(32)` | 服务器名，主键 |
+| `ip` | `VARCHAR(400)` | 服务器地址，例如 `example.com:25565` |
+| `rcon_port` | `VARCHAR(32)` | 历史字段，目前 `/list` 不再使用 RCON |
+
+### `vtbTable`
+
+从旧版功能迁移保留。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `uid` | `INT` | VTB UID |
+| `islive` | `BIT` | 是否直播中 |
+| `groupid` | `BIGINT` | 群号 |
+
+## 配置说明
+
+本插件已接入 AstrBot 插件配置系统，配置定义文件为：
+
+```text
+_conf_schema.json
+```
+
+AstrBot 会在载入插件时自动解析该文件，并在管理面板中提供可视化配置。当前可配置项包括：
+
+### `osu`
+
+| 配置项 | 说明 | 默认值 |
+| --- | --- | --- |
+| `osu.api_key` | osu! legacy API key，用于 `/osu profile` 和 `/osu recent` | 空 |
+| `osu.user_agent` | 请求 osu! API 时使用的 User-Agent | `yuuri` |
+
+> 如果不配置 `osu.api_key`，osu! 查询相关功能无法正常调用 osu! API。
+
+### `cat_api`
+
+| 配置项 | 说明 | 默认值 |
+| --- | --- | --- |
+| `cat_api.api_key` | TheCatAPI API key，用于 `/meow` | 空 |
+| `cat_api.user_agent` | 请求 TheCatAPI 时使用的 User-Agent | `yuuri` |
+
+> TheCatAPI key 可以留空，插件会尝试不带 key 请求接口；如果接口限流或不可用，建议配置自己的 API key。
+
+### `database`
+
+| 配置项 | 说明 | 默认值 |
+| --- | --- | --- |
+| `database.server` | SQL Server 地址 | `localhost` |
+| `database.port` | SQL Server 端口 | `1433` |
+| `database.database` | 数据库名 | `forYuuri` |
+| `database.username` | 数据库用户名 | 空 |
+| `database.password` | 数据库密码 | 空 |
+| `database.driver` | ODBC Driver 名称 | `ODBC Driver 17 for SQL Server` |
+| `database.trust_server_certificate` | 是否信任服务器证书 | `true` |
+
+目前代码中不再硬编码 osu! API key、TheCatAPI key 或数据库账号密码。请在 AstrBot 管理面板的插件配置中填写。
+
+## 安装方式
+
+1. 下载或克隆本仓库。
+2. 确认插件目录名和 `metadata.yaml` 正常。
+3. 将插件目录放入 AstrBot 插件目录，或通过 AstrBot 插件导入 ZIP。
+4. 在 AstrBot 管理面板中填写插件配置：
+   - `osu.api_key`
+   - `cat_api.api_key`，可选
+   - `database.*`
+5. 如果需要使用数据库相关功能，安装 `pyodbc` 并配置 SQL Server。
+6. 重启 AstrBot 或在 AstrBot 中重新加载插件。
+
+## 注意事项
+
+- `/osu recent`、`/list 服务器名` 使用 AstrBot 的 `html_render()` 渲染图片，需要 AstrBot 当前环境支持 HTML 渲染。
+- 网络请求、数据库请求目前为同步实现，短时间使用问题不大；如果并发量较大，后续可以改为 `asyncio.to_thread(...)` 或异步 HTTP/数据库实现。
+- Minecraft 服务器查询不使用 RCON，因此玩家名显示取决于服务器 ping 返回的 `sample` 字段。
+- 本插件不再在代码中保存真实 API key 或数据库账号密码，请在 AstrBot 插件配置中填写敏感信息。
+
+## 支持
+
+- [mgKze 的仓库](https://github.com/MorningKaze/for_yuuri)

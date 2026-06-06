@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 760px;
+            height: 470px;
+            overflow: hidden;
+            font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+            color: #fff;
+            background: transparent;
+        }
+        .card {
+            position: relative;
+            width: 760px;
+            height: 470px;
+            padding: 28px;
+            overflow: hidden;
+            isolation: isolate;
+        }
+        .bg {
+            position: absolute;
+            inset: 0;
+            background:
+                radial-gradient(circle at 16% 18%, rgba(84, 255, 181, 0.30), transparent 30%),
+                radial-gradient(circle at 88% 14%, rgba(104, 152, 255, 0.38), transparent 34%),
+                linear-gradient(135deg, #151b27 0%, #253044 52%, #182235 100%);
+            z-index: -3;
+        }
+        .grid {
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+            background-size: 28px 28px;
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,0.65), transparent 88%);
+            z-index: -2;
+        }
+        .glass {
+            height: 414px;
+            border-radius: 28px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 58px rgba(0, 0, 0, 0.36);
+            backdrop-filter: blur(16px);
+            padding: 30px;
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 22px;
+        }
+        .icon-wrap {
+            width: 96px;
+            height: 96px;
+            border-radius: 22px;
+            overflow: hidden;
+            flex-shrink: 0;
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .icon {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            image-rendering: pixelated;
+        }
+        .no-icon {
+            color: rgba(255, 255, 255, 0.70);
+            font-size: 14px;
+            text-align: center;
+            line-height: 1.35;
+        }
+        .title-area { flex: 1; min-width: 0; }
+        .name {
+            font-size: 38px;
+            font-weight: 900;
+            line-height: 1.12;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-shadow: 0 3px 12px rgba(0, 0, 0, 0.42);
+        }
+        .address {
+            margin-top: 10px;
+            color: rgba(255, 255, 255, 0.74);
+            font-size: 19px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .status-pill {
+            margin-top: 14px;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            background: rgba(83, 255, 173, 0.16);
+            border: 1px solid rgba(83, 255, 173, 0.32);
+            color: rgba(218, 255, 238, 0.96);
+            font-size: 16px;
+            font-weight: 700;
+        }
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #52ffad;
+            box-shadow: 0 0 16px rgba(82, 255, 173, 0.9);
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-top: 22px;
+        }
+        .stat {
+            border-radius: 18px;
+            padding: 14px 18px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+        }
+        .label {
+            color: rgba(255, 255, 255, 0.62);
+            font-size: 15px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .value {
+            margin-top: 6px;
+            font-size: 28px;
+            font-weight: 900;
+        }
+        .players {
+            margin-top: 16px;
+            border-radius: 20px;
+            padding: 18px 20px;
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .players-title {
+            color: rgba(255, 255, 255, 0.62);
+            font-size: 15px;
+            margin-bottom: 8px;
+        }
+        .players-list {
+            color: rgba(255, 255, 255, 0.92);
+            font-size: 19px;
+            line-height: 1.45;
+            max-height: 96px;
+            overflow: hidden;
+            word-break: break-word;
+        }
+        .footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 16px;
+            color: rgba(255, 255, 255, 0.54);
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="bg"></div>
+    <div class="grid"></div>
+    <div class="glass">
+        <div class="header">
+            <div class="icon-wrap">
+                {% if favicon %}
+                <img class="icon" src="{{ favicon }}" />
+                {% else %}
+                <div class="no-icon">No<br>Icon</div>
+                {% endif %}
+            </div>
+            <div class="title-area">
+                <div class="name">{{ name }}</div>
+                <div class="address">{{ address }}</div>
+                <div class="status-pill"><span class="dot"></span>ONLINE</div>
+            </div>
+        </div>
+
+        <div class="stats">
+            <div class="stat">
+                <div class="label">Players</div>
+                <div class="value">{{ online }} / {{ max }}</div>
+            </div>
+            <div class="stat">
+                <div class="label">Version</div>
+                <div class="value">{{ version_name }}</div>
+            </div>
+        </div>
+
+        <div class="players">
+            <div class="players-title">Player Sample</div>
+            <div class="players-list">{{ players_text }}</div>
+        </div>
+
+        <div class="footer">
+            <div>Generated by Yuuri~</div>
+            <div>Minecraft Server Status</div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
