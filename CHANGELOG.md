@@ -1,11 +1,17 @@
 # Changelog
 
+## v1.0.2 - 2026-08-13
+
+- 修复 `/osu recent` 使用整页截图后底部出现大块透明区域的问题。
+- 将 `/osu recent` 恢复为固定 920x620 输出，并压缩卡片布局以适配实际渲染宽度。
+- 同步更新插件注册版本号。
+
 ## v1.0.1 - 2026-08-13
 
-- Improved `/osu recent` image rendering so the card can use its full page size instead of relying on a cropped screenshot.
-- Adjusted the `/osu recent` card layout to fit longer song titles, artist names, versions, and metadata more reliably.
-- Added UTF-8 editor and PowerShell console helpers for Windows development.
+- 优化 `/osu recent` 图片渲染，尝试让卡片使用更完整的页面宽度。
+- 调整 `/osu recent` 卡片布局，提升长歌名、艺术家、难度名和元信息的展示能力。
+- 增加 Windows 开发环境下的 UTF-8 编辑器和 PowerShell 控制台辅助配置。
 
 ## v1.0.0 - 2026-06-06
 
-- Initial documented release of the AstrBot ForYuuri plugin.
+- AstrBot ForYuuri 插件初始文档化版本。
