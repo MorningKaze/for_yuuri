@@ -2,6 +2,8 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
+当前版本：v1.0.1。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
 ## 功能列表

@@ -104,15 +104,9 @@ class MyPlugin(Star):
                     data,
                     options={
                         "type": "png",
-                        "full_page": False,
+                        "full_page": True,
                         "omit_background": True,
                         "animations": "disabled",
-                        "clip": {
-                            "x": 0,
-                            "y": 0,
-                            "width": 1080,
-                            "height": 620,
-                        },
                     },
                 )
                 yield event.image_result(image_url)
