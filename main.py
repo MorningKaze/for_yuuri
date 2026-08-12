@@ -10,7 +10,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.0.2")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.0.3")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -99,6 +99,7 @@ class MyPlugin(Star):
                     yield event.plain_result(data.get("message", "未查询到最近（24h 内）游玩数据~"))
                     return
 
+                data = self._prepare_osu_recent_render_data(data)
                 image_url = await self.html_render(
                     self._load_template("osu_recent.html"),
                     data,
@@ -111,7 +112,7 @@ class MyPlugin(Star):
                             "x": 0,
                             "y": 0,
                             "width": 920,
-                            "height": 620,
+                            "height": data["card_height"],
                         },
                     },
                 )
@@ -202,6 +203,19 @@ class MyPlugin(Star):
     def _load_template(self, template_name: str) -> str:
         template_path = Path(__file__).parent / "resources" / "templates" / template_name
         return template_path.read_text(encoding="utf-8")
+
+    def _prepare_osu_recent_render_data(self, data: dict) -> dict:
+        title = str(data.get("title") or "")
+        subtitle = f"{data.get('artist') or ''} · {data.get('version') or ''}"
+
+        title_lines = 2 if len(title) > 22 else 1
+        subtitle_lines = 2 if len(subtitle) > 34 else 1
+        card_height = 540 + (title_lines - 1) * 32 + (subtitle_lines - 1) * 24
+
+        return {
+            **data,
+            "card_height": min(card_height, 620),
+        }
 
     def _get_sender_id(self, event: AstrMessageEvent) -> str:
         """兼容不同 AstrBot 事件实现，尽量获取发送者 QQ/ID。"""

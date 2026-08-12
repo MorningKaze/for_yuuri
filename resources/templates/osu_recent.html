@@ -8,7 +8,7 @@
             margin: 0;
             padding: 0;
             width: 920px;
-            height: 620px;
+            height: {{ card_height }}px;
             overflow: hidden;
             font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
             color: #fff;
@@ -17,9 +17,9 @@
         .card {
             position: relative;
             width: 920px;
-            height: 620px;
+            height: {{ card_height }}px;
             overflow: hidden;
-            padding: 30px;
+            padding: 28px 30px;
             isolation: isolate;
         }
         .background {
@@ -50,7 +50,6 @@
             z-index: -1;
         }
         .glass {
-            height: 560px;
             border: 1px solid rgba(255, 255, 255, 0.18);
             border-radius: 24px;
             background: rgba(255, 255, 255, 0.12);
@@ -206,7 +205,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-top: 18px;
+            margin-top: 14px;
             color: rgba(255, 255, 255, 0.62);
             font-size: 15px;
         }
