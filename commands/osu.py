@@ -30,7 +30,7 @@ OSU_RECENT_TEMPLATE = """
         * { box-sizing: border-box; }
         body {
             margin: 0;
-            width: 920px;
+            width: 1080px;
             min-height: 520px;
             font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
             color: #fff;
@@ -38,7 +38,7 @@ OSU_RECENT_TEMPLATE = """
         }
         .card {
             position: relative;
-            width: 920px;
+            width: 1080px;
             min-height: 520px;
             overflow: hidden;
             background-image:
