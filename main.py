@@ -110,7 +110,7 @@ class MyPlugin(Star):
                         "clip": {
                             "x": 0,
                             "y": 0,
-                            "width": 920,
+                            "width": 1080,
                             "height": 620,
                         },
                     },
