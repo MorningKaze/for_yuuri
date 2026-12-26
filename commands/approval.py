@@ -17,7 +17,7 @@ def receipt(player, item, quantity):
     return f"{player} 想要 {quantity} 个{item}，管理员同意吗？这次只演练，不会真的发哦。"
 
 
-def process(bot, group, sender, source, admin, text, linked, request=None, *, rcon=None):
+def process(bot, group, sender, source, admin, text, linked, request=None, *, decision=None, rcon=None):
     args = text.split()
     quoted = isinstance(linked, RequestMessage)
     if not request and not admin:
@@ -32,8 +32,10 @@ def process(bot, group, sender, source, admin, text, linked, request=None, *, rc
     cfg = delivery.config(rcon)
     if text == "approval check":
         return delivery.check(cfg, bot, group, sender)
+    if quoted and decision not in ("approve", "reject"):
+        return "这条申请先放着。"
     if quoted and linked.ticket.startswith("R"):
-        action = "确认发放" if text == "允许一次" else "拒绝"
+        action = decision
         return delivery.review(cfg, bot, group, sender, action, linked.ticket, linked.text)
     if len(args) == 3 and args[:2] == ["approval", "show"] and args[2].lstrip("#").upper().startswith("R"):
         return delivery.review(cfg, bot, group, sender, "show", args[2].lstrip("#").upper(), "")
@@ -48,7 +50,7 @@ def process(bot, group, sender, source, admin, text, linked, request=None, *, rc
             return delivery.submit(cfg, bot, group, sender, source, key, quantity)
     elif quoted:
         ticket = linked.ticket
-        action = "approve" if text == "允许一次" else "reject"
+        action = decision
     elif len(args) == 3 and args[0] == "approval" and args[1] in ("show", "approve", "reject"):
         action, ticket = args[1], args[2].lstrip("#").upper()
         if not TICKET.fullmatch(ticket):

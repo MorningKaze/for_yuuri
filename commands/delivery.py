@@ -197,12 +197,12 @@ def review(cfg, bot, group, sender, action, ticket, quote):
             return "本群无此实单。"
         if action == "show" or row.status_name != "pending":
             return status_text(row, row.status_name)
-        if quote != receipt(row) or action not in ("确认发放", "拒绝"):
+        if quote != receipt(row) or action not in ("approve", "reject"):
             return "请引用我刚才问管理员的那条消息。"
         admins = cfg.get("admins", [])
         if not enabled(cfg, bot, group) or not isinstance(admins, list) or sender not in admins:
             return "这次得请负责 BEE 的管理员点头。"
-        if action == "拒绝":
+        if action == "reject":
             return f"好，这次就不给 {row.player} 发啦。" if sql.claim_delivery(row, sender, "rejected") else "已处理或过期。"
         try:
             current = target(cfg, row.requester, row.player, row.item_id, row.quantity, row.player_uuid)

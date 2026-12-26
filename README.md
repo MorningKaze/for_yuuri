@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.12。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.13。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -126,7 +126,7 @@ resources/templates/mc_server_status.html
 
 「给我一组橡木」需要先确认原木、六面树皮的橡木或木板。仅本人明确索要才可新建申请，旁人解释不算申请；物品、数量或单位不明确时先保存个人草稿，每轮回答可只补一项。例如「给我来几个做附魔台用的钻石」→ 追问数量 →「来10个」；给出配方不等于指定数量。原玩家在同群 5 分钟内引用机器人向自己发出的最新追问或再次 @机器人回答「砍树那个」。通过 QQ 消息 ID 核对引用；如适配器没返回消息编号，请直接 @ 机器人补充。草稿按机器人、群、发送者隔离，重载后清空。按物品默认堆叠数换算，每单最多 64 个；不支持模组物品及自定义组件，未启用 RCON 时只演练，裸数字按个计算；“发个圆石”按 1 个理解，“发几个圆石”仍需补数量。
 
-管理员在同群 5 分钟内引用机器人发出的申请，回复「给他吧」「允许一次」「确认发放」或「拒绝」。群内不显示单号，后台日志保留。消息关联在内存中，插件重载后需重新申请。
+管理员在同群 5 分钟内引用机器人发出的申请，用自己的话表达决定。当前会话模型结合原申请理解回复，暂缓或改数量不会触发发放。群内不显示单号，后台日志保留。消息关联在内存中，插件重载后需重新申请。
 
 数据：Java 1.21.1 的 [注册表](https://github.com/misode/mcmeta/tree/1.21.1-registries/item)、[组件](https://github.com/misode/mcmeta/tree/1.21.1-summary/item_components)及该版本游戏语言数据。按 ID 存储中文名、英文名、区分重名的标签和堆叠上限。空气与实验性收纳袋不接单。
 
@@ -156,6 +156,7 @@ ForYuuri/
 │  ├─ item_intent.py               # 结构化意图解析
 │  ├─ item_requests.py             # 原版候选与待确认状态
 │  ├─ delivery.py                  # 可选单服 RCON 发放
+│  ├─ approval_intent.py           # 管理员引用语义判断
 │  ├─ approval_replies.py          # QQ 引用与申请对应关系
 │  ├─ approval.py                  # 审批分流
 │  ├─ mc_players.py                # 玩家查询与全局绑定

@@ -17,13 +17,31 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.12")
+from .commands import delivery
+from .commands.approval_intent import interpret_reply
+
+
+_index = ReplyIndex()
+
+
+class ApprovalReply(filter.CustomFilter):
+    def filter(self, event, cfg):
+        if event.get_platform_name() != "aiocqhttp" or event.is_private_chat() or not event.is_admin():
+            return False
+        replies = [p for p in event.get_messages() if isinstance(p, Comp.Reply)]
+        return len(replies) == 1 and _index.lookup(
+            str(event.get_self_id()), str(event.get_group_id()), replies[0]
+        ) is not None
+
+
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.13")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.item_provider_context = context
         self.item_requests = ItemRequests()
-        self.approval_replies = ReplyIndex()
+        _index.entries.clear()
+        self.approval_replies = _index
         self.config = config
         self._apply_config()
 
@@ -276,41 +294,58 @@ class MyPlugin(Star):
             return
         await event.send(event.plain_result(result))
 
-    @filter.regex(r"^(?:approval(?:\s|$)|(?:允许一次|确认发放|给[他她]吧|发吧|同意|批准|拒绝|不给|先不给|算了吧)[。！!~～]?$)")
+    @filter.regex(r"^approval(?:\s|$)")
+    async def approval_command(self, event: AstrMessageEvent):
+        if not event.is_at_or_wake_command or any(isinstance(p, Comp.Reply) for p in event.get_messages()):
+            return
+        event.should_call_llm(False)
+        yield event.plain_result(await self._review(event, event.get_message_str().strip()))
+
+    @filter.custom_filter(ApprovalReply)
     async def yuuri_approval(self, event: AstrMessageEvent):
-        """管理员引用机器人发出的申请，按消息 ID 定位，不按正文猜测。"""
-        text = event.get_message_str().strip()
+        bot, group, sender = self._item_scope(event)
+        parts = event.get_messages()
+        reply = next(p for p in parts if isinstance(p, Comp.Reply))
+        linked = self.approval_replies.lookup(bot, group, reply)
+        body = "".join(p.text for p in parts if isinstance(p, Comp.Plain)).strip()
+        if not linked or not body or not event.is_admin():
+            return
+        if linked.ticket.startswith("R"):
+            cfg = delivery.config(self.config.get("rcon", {}))
+            admins = cfg.get("admins", [])
+            if not delivery.enabled(cfg, bot, group) or not isinstance(admins, list) or sender not in admins:
+                return
+        decision = await interpret_reply(self.item_provider_context, event.unified_msg_origin, linked.text, body)
+        if decision == "chat":
+            return
+        event.should_call_llm(False)
+        if self.approval_replies.lookup(bot, group, reply) != linked:
+            yield event.plain_result("这条申请已经过期啦。")
+        elif decision == "hold":
+            yield event.plain_result("好，那就先等等。")
+        elif decision == "clarify":
+            yield event.plain_result("你的意思是按原申请发，还是先不发？")
+        elif decision in ("approve", "reject"):
+            yield event.plain_result(await self._review(event, "", linked, decision))
+        else:
+            yield event.plain_result("刚才没听清，能再引用原申请说一次吗？")
+
+    async def _review(self, event, text, linked=None, decision=None):
         bot, group, sender = self._item_scope(event)
         if event.is_private_chat():
             group = ""
         if not bot.isdigit() or not sender.isdigit() or (group and not group.isdigit()):
-            return
-        linked = None
-        if not text.startswith("approval"):
-            replies = [p for p in event.get_messages() if isinstance(p, Comp.Reply)]
-            if len(replies) != 1 or not group:
-                return
-            linked = self.approval_replies.lookup(bot, group, replies[0])
-            if linked is None:
-                if str(replies[0].sender_id) == bot and text in ("允许一次", "确认发放"):
-                    event.should_call_llm(False)
-                    yield event.plain_result("我没找到这条申请，可能已经过了五分钟。")
-                return
-            answer = text.rstrip("。！!~～")
-            text = "拒绝" if answer in ("拒绝", "不给", "先不给", "算了吧") else "允许一次"
-        elif not event.is_at_or_wake_command:
-            return
-        event.should_call_llm(False)
+            return "没认出这条消息的来源。"
         try:
             result = await asyncio.to_thread(
                 process_approval, bot, group, sender,
                 str(getattr(event.message_obj, "message_id", "")),
-                event.is_admin(), text, linked, rcon=self.config.get("rcon", {}),
+                event.is_admin(), text, linked, decision=decision, rcon=self.config.get("rcon", {}),
             )
         except Exception as exc:
             logger.error(f"审批异常：{type(exc).__name__}")
             result = "我没收到服务器的答复，先看看游戏里有没有吧。"
-        yield event.plain_result(result)
+        return result
 
     @filter.command("mc")
     async def mc_players(self, event: AstrMessageEvent):
