@@ -4,15 +4,22 @@ from collections.abc import Mapping
 import secrets
 from uuid import UUID
 
+from astrbot.api import logger
+
 from .item_requests import CATALOG
 from ..utils.sql_ops import SqlOps
 
 RESULTS = {
-    "pending": "待审批", "expired": "已过期", "rejected": "已拒绝",
-    "running": "执行中或中断，请核对游戏记录，禁止重发",
-    "offline": "未核实在线身份，未发放", "failed": "连接或检查失败，未发放",
-    "unknown": "发放结果不确定，请查游戏记录，禁止重发",
-    "accepted": "服务器已确认 give，背包满时可能掉落",
+    "pending": "等管理员回复", "expired": "这条申请过期了", "rejected": "这次没通过",
+    "running": "正在处理，稍后再查一下",
+    "offline": "没在服里找到对应的玩家", "failed": "没能查到在线名单",
+    "unknown": "没看懂服务器的回复，帮我看一眼背包吧",
+    "accepted": "服务器说已经给你啦",
+    "no_player": "服务器没找到这名玩家", "permission": "服务器没给我发物品的权限",
+    "bad_item": "服务器不认识这个物品", "bad_command": "服务器没认出这条发放指令",
+    "empty": "服务器没回消息，看看背包里有没有吧",
+    "timeout": "等回执超时了，看看背包里有没有吧",
+    "interrupted": "发放时连接出了点问题，看看背包里有没有吧",
 }
 
 
@@ -83,8 +90,18 @@ def label(row):
             f"{CATALOG[row.item_id][2]} (minecraft:{row.item_id}) × {row.quantity}")
 
 
-def receipt(row):
+def old_receipt(row):
     return f"【真实发放】{label(row)}\n5 分钟内仅授权管理员引用回复「确认发放」或「拒绝」。"
+
+
+def receipt(row):
+    name = CATALOG[row.item_id][2]
+    return (f"【真实发放】#{row.ticket} {row.player} 想在 {row.server_name} 领 {row.quantity} 个{name}。\n"
+            "5 分钟内引用回复「确认发放」或「拒绝」就好。")
+
+
+def status_text(row, state):
+    return f"{row.player} 的{CATALOG[row.item_id][2]} × {row.quantity}：{RESULTS[state]}。"
 
 
 def submit(cfg, bot, group, sender, source, item, qty):
@@ -95,11 +112,34 @@ def submit(cfg, bot, group, sender, source, item, qty):
         try:
             server, port, uid = target(cfg, sender, player, item, qty)
         except (KeyError, ValueError, TypeError, AttributeError):
-            return "未建单，请核对玩家授权、物品白名单和数量上限。"
+            return "现在只给测试玩家发 1 个圆石。"
         ticket = "R" + secrets.token_hex(6).upper()
         if not sql.create_delivery(ticket, bot, group, sender, source, player, uid, server, port, item, qty):
-            return "未新增申请，请检查重复提交。"
+            return "这条申请已经收到了。"
         return receipt(sql.delivery(ticket, bot, group))
+
+
+def delivery_result(reply, row):
+    """只根据明确的服务端回执判断成功，不把任意非空回复当成成功。"""
+    text = re.sub(r"§.", "", reply or "").strip()
+    if not text:
+        return "empty"
+    player = re.escape(row.player)
+    if (re.search(rf"\bGave\s+{row.quantity}\b.+?\bto\s+{player}(?:\s|$|[.!])", text, re.I)
+            or re.search(rf"已将\s*{row.quantity}\s*个?.+?(?:给予|给了)\s*{player}\s*[。！]?$", text)):
+        return "accepted"
+    folded = text.casefold()
+    for state, markers in (
+        ("no_player", ("no player was found", "player not found", "no entity was found",
+                       "unknown player", "找不到玩家", "未找到玩家")),
+        ("permission", ("permission", "not allowed", "没有权限", "权限不足")),
+        ("bad_item", ("unknown item", "invalid item", "未知物品", "不存在的物品")),
+        ("bad_command", ("unknown or incomplete command", "incorrect argument",
+                         "unknown command", "usage:", "未知或不完整", "参数错误")),
+    ):
+        if any(marker in folded for marker in markers):
+            return state
+    return "unknown"
 
 
 def execute(row, sql, cfg):
@@ -108,16 +148,23 @@ def execute(row, sql, cfg):
         from rcon.source import Client
         with Client("127.0.0.1", row.port, passwd=cfg["password"], timeout=5) as client:
             players = client.run("list", "uuids")
-            expected = rf"(?<!\w){re.escape(row.player)}\s*\({re.escape(row.player_uuid)}\)"
-            if not re.search(expected, players, re.I) or sql.mc_player(row.requester) != row.player:
+            expected = rf"(?<!\w)({re.escape(row.player)})\s*\({re.escape(row.player_uuid)}\)"
+            match = re.search(expected, players, re.I | re.ASCII)
+            if not match or sql.mc_player(row.requester) != row.player:
                 return "offline"
+            # 仅使用与配置 UUID 成对匹配的在线名，保留服务器返回的大小写。
             issued = True
-            reply = client.run("give", row.player_uuid, "minecraft:" + row.item_id, str(row.quantity))
-            if re.search(rf"\bGave {row.quantity}\b.*\bto {re.escape(row.player)}\s*$", reply, re.I):
-                return "accepted"
-            return "unknown"
-    except Exception:
-        return "unknown" if issued else "failed"
+            reply = client.run("give", match[1], "minecraft:" + row.item_id, str(row.quantity))
+            state = delivery_result(reply, row)
+            if state != "accepted":
+                logger.warning(f"BEE 发放 {row.ticket}：{state}，回包长度 {len(reply or '')}")
+            return state
+    except Exception as exc:
+        stage = "give" if issued else "list"
+        logger.warning(f"BEE 发放 {row.ticket}：{stage} {type(exc).__name__}")
+        if not issued:
+            return "failed"
+        return "timeout" if isinstance(exc, TimeoutError) else "interrupted"
 
 
 def review(cfg, bot, group, sender, action, ticket, quote):
@@ -127,10 +174,9 @@ def review(cfg, bot, group, sender, action, ticket, quote):
         row = sql.delivery(ticket, bot, group)
         if not row:
             return "本群无此实单。"
-        summary = label(row)
         if action == "show" or row.status_name != "pending":
-            return f"{summary}：{RESULTS[row.status_name]}。"
-        if quote != receipt(row) or action not in ("确认发放", "拒绝"):
+            return status_text(row, row.status_name)
+        if quote not in (receipt(row), old_receipt(row)) or action not in ("确认发放", "拒绝"):
             return "实单只能引用完整原始回执回复「确认发放」或「拒绝」。"
         admins = cfg.get("admins", [])
         if not enabled(cfg, bot, group) or not isinstance(admins, list) or sender not in admins:
@@ -147,7 +193,9 @@ def review(cfg, bot, group, sender, action, ticket, quote):
             return "申请已处理或过期。"
         result = execute(row, sql, cfg)
         sql.finish_delivery(ticket, result)
-        return f"{summary}：{RESULTS[result]}。"
+        if result == "accepted":
+            return f"{row.player}，{row.quantity} 个{CATALOG[row.item_id][2]}发好啦。"
+        return status_text(row, result)
 
 
 def check(cfg, bot, group, sender):

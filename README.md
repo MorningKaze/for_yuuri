@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.10。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.11。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -135,7 +135,7 @@ resources/templates/mc_server_status.html
 1. 仅在受保护的 AstrBot 管理界面打开插件 → ForYuuri → 配置 → BEE RCON。保持 enabled 关闭。填写机器人 QQ、授权群号、管理员 QQ、测试玩家 QQ、正版游戏名和已核对的 UUID；密码由用户在本机面板填写。配置可能明文落盘，限制配置及备份的访问，不截图、不提交仓库。不修改启动脚本或环境变量。
 2. 本版固定连接同机 127.0.0.1:25575，固定 BEE，仅允许 cobblestone × 1。回环连接不等于服务端只监听回环；须由总控另行确认防火墙对 IPv4、IPv6 外部入站的限制。依赖 rcon==2.4.9 应装在 AstrBot 使用的解释器中。
 3. 保持开关关闭，授权群中由兼具 AstrBot 管理员与配置授权的账号执行 `!approval check`。身份不匹配时逐项说明未读取、格式错误或与消息不符，不回显号码。全部匹配后只调用 list uuids，不需要建表，不输出玩家名单或凭据。正常返回只代表进程内连接可用，不代表真实发放已验收。
-4. 真实发放仍须单独确认。启用前备份并由管理员执行 `!approval init`。旧模拟单不转实单。实单仅接受管理员引用原回执「确认发放」或「拒绝」，`!approval show R编号` 可查结果。异常或超时不自动重发。关闭开关并让配置生效可停用新实单，不撤销已执行操作；保留 dbo.yuuriDelivery 审计表。
+4. 真实发放仍须单独确认。启用前备份并由管理员执行 `!approval init`。旧模拟单不转实单。实单仅接受管理员引用原回执「确认发放」或「拒绝」，`!approval show R编号` 可查结果。核对在线游戏名和正版 UUID 后，按在线名发放。回包异常或超时不自动重发，日志仅记录单号和错误类别等摘要。关闭开关并让配置生效可停用新实单，不撤销已执行操作；保留 dbo.yuuriDelivery 审计表。
 
 ## 项目结构
 
