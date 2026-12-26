@@ -12,7 +12,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.1.0")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.1.1")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -185,12 +185,35 @@ class MyPlugin(Star):
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("mcbind")
     async def mc_admin_bind(self, event: AstrMessageEvent):
-        """仅 AstrBot 管理员私聊，在游戏内人工核实后维护绑定。"""
-        if not event.is_admin() or not event.is_private_chat():
-            yield event.plain_result("仅限机器人管理员私聊操作。")
+        """AstrBot 管理员可在群聊或私聊维护绑定，目标支持 QQ 号或真实提及。"""
+        if not event.is_admin():
+            yield event.plain_result("仅限 AstrBot 管理员操作。")
             return
         try:
-            result = await asyncio.to_thread(manage_binding, event.message_str.split()[1:])
+            args = event.message_str.split()[1:]
+            # 适配器可能把 @ 转成昵称或省略，提及目标只取消息组件里的 QQ。
+            parts = []
+            target = None
+            for part in event.get_messages():
+                if isinstance(part, Comp.Plain):
+                    parts.append(part.text)
+                elif isinstance(part, Comp.At):
+                    qq = str(part.qq)
+                    if qq == str(event.get_self_id()) and not "".join(parts).strip() and target is None:
+                        continue
+                    if target is not None or not qq.isascii() or not qq.isdigit():
+                        yield event.plain_result("请只 @ 一位具体的群成员。")
+                        return
+                    target = qq
+                    parts.append(" @target ")
+            if target is not None:
+                tokens = "".join(parts).split()
+                if (len(tokens) != 5 or not tokens[0].endswith("mcbind")
+                        or tokens[1] not in ("add", "del") or tokens[3] != "@target"):
+                    yield event.plain_result("格式：/mcbind add|del BEE @群成员 游戏名")
+                    return
+                args = [tokens[1], tokens[2], target, tokens[4]]
+            result = await asyncio.to_thread(manage_binding, args)
         except Exception as exc:
             logger.error(f"维护 MC 绑定失败：{type(exc).__name__}")
             result = "操作未确认，请检查数据库权限、初始化状态及实际绑定。"

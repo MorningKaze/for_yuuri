@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.1.0。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.1.1。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -271,10 +271,10 @@ AstrBot 会在载入插件时自动解析该文件，并在管理面板中提供
 
 - [mgKze 的仓库](https://github.com/MorningKaze/for_yuuri)
 
-## Minecraft 玩家查询（v1.1.0）
+## Minecraft 玩家查询（v1.1.1）
 
 - /mc online 蜜蜂服：查询一个服公开的玩家样本。/mc find Steve：同时查 BEE、neh、ssibalnh、susy。两项无需建新表。
 - /mc me：查看自己绑定的游戏名。/mc where：只查自己已绑定的服务器。群里查询会公开对应游戏名。
 - 人格启用 yuuri_mc_players 后可问「蜜蜂服有谁」「Steve 在线吗」「我在哪个服」。名单只是 Ping 样本，不提供完整名单或身份认证。
-- AstrBot 管理员仅私聊操作。先确认数据库权限，再发 /mcbind init 创建独立表 dbo.yuuriMcBinding。管理员在游戏内核对账号归属后发 /mcbind add BEE QQ号 Steve（替换示例值）。每服双向唯一，不覆盖。解除用 /mcbind del BEE QQ号 Steve。
+- 仅 AstrBot 管理员可在群聊或私聊操作；群内可用真实 @群成员 替代 QQ号，例如 /mcbind add BEE @群成员 Steve。请勿同时填写 QQ 号和提及。先确认数据库权限，再发 /mcbind init 创建独立表 dbo.yuuriMcBinding。管理员在游戏内核对账号归属后发 /mcbind add BEE QQ号 Steve（替换示例值）。每服双向唯一，不覆盖。解除用 /mcbind del BEE QQ号 Steve。
 - 绑定只用于查名，未验证 UUID，不得用于发放物品或授权。工具无写权限。
