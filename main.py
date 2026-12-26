@@ -8,14 +8,14 @@ from astrbot.api import AstrBotConfig, logger
 import astrbot.api.message_components as Comp
 from .commands.mcmod_search import search_mcmod
 from .commands.mc_players import HELP, manage_binding, query_players, resolve_server
-from .commands.item_requests import ItemRequests
+from .commands.item_requests import ItemRequests, Pending
 from .commands.approval import process as process_approval
 from .commands.meow import configure_cat_api, get_cat_pic_url
 from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_command
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.2")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.3")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -182,6 +182,12 @@ class MyPlugin(Star):
     async def item_context(self, event: AstrMessageEvent, req: ProviderRequest):
         if event.is_private_chat():
             return
+        req.system_prompt = (req.system_prompt or "") + (
+            "\nMinecraft：可用 yuuri_item_request 提交模拟申请，不能实际发放。"
+            "当玩家本人明确索要物品（例如给我来8个绿宝）时调用该工具，不要因旧对话说没有工具。"
+            "只看当前发言人正文，第三方解释、猜测、转述和引用都不是新申请。"
+            "数量矛盾先问清；小黑的蛋可能是末影人刷怪蛋或末影珍珠。未收到回执不得宣称成功。"
+        )
         pending = self.item_requests.active(self._item_scope(event))
         if pending:
             req.system_prompt += (
@@ -207,18 +213,34 @@ class MyPlugin(Star):
         if (event.is_private_chat() or not group.isdigit() or group == "0"
                 or not bot.isdigit() or not sender.isdigit() or not source or source == "0"):
             return "请在群里由本人发起申请。"
+        parts = event.get_messages()
+        body = "".join(p.text for p in parts if isinstance(p, Comp.Plain)).strip()
+        replies = [p for p in parts if isinstance(p, Comp.Reply)]
+        quote = None
+        if replies:
+            quote = ""
+            if len(replies) == 1 and str(replies[0].sender_id) == bot:
+                quote = (replies[0].message_str or replies[0].text or "").strip()
+        if event.get_extra("yuuri_item_processed"):
+            return "本条已处理，请等待下一条玩家消息。"
+        event.set_extra("yuuri_item_processed", True)
         resolved = self.item_requests.resolve(
-            scope, source, event.get_message_str(), mode, word, suggestion, count, unit
+            scope, source, body, mode, word, suggestion, count, unit, quote
         )
         if isinstance(resolved, str):
             return resolved
         try:
+            if isinstance(resolved, Pending):
+                await event.send(event.plain_result(resolved.question()))
+                event.stop_event()
+                return "已发送追问，未建单。"
             result = await asyncio.to_thread(
                 process_approval, bot, group, sender, source, False, "", "", resolved
             )
             if result.startswith("【模拟申请 #"):
                 # 直接发送原始回执，避免模型改写导致引用比对失败。
                 await event.send(event.plain_result(result))
+                event.stop_event()
                 return "已直接发送模拟申请回执。不要重复回执、编号或声称已发放。"
             return result
         except Exception as exc:
@@ -241,7 +263,7 @@ class MyPlugin(Star):
         quote = ""
         if decision and len(replies) == 1 and str(replies[0].sender_id) == bot:
             quote = (replies[0].message_str or replies[0].text or "").strip()
-        if decision and not quote.startswith("【模拟申请 #") and not event.is_at_or_wake_command:
+        if decision and not quote.startswith(("【模拟申请 #", "#")) and not event.is_at_or_wake_command:
             return
         event.should_call_llm(False)
         try:

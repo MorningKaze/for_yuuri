@@ -33,9 +33,9 @@ def process(bot, group, sender, source, admin, text, quote, request=None):
         if not source or source in ("None", "0"):
             return "未取得原消息编号，未创建申请。"
     elif quoted:
-        match = re.match(r"【模拟申请 #([A-F0-9]{12})】", quote)
+        match = re.match(r"^(?:【模拟申请 )?#([A-F0-9]{12})(?:】| )", quote)
         if not match:
-            return "请引用尤莉的原始申请回执，或使用 !approval approve 编号 / !approval reject 编号。"
+            return "请引用机器人的原始回执或待审批状态，或使用 !approval approve 编号 / !approval reject 编号。"
         ticket = match[1]
         action = "approve" if text == "允许一次" else "reject"
     elif len(args) == 3 and args[0] == "approval" and args[1] in ("show", "approve", "reject"):
@@ -60,9 +60,12 @@ def process(bot, group, sender, source, admin, text, quote, request=None):
         row = sql.approval(bot, group, ticket)
         if not row:
             return "本群没有这条申请。"
-        if quoted and quote != receipt(ticket, row.player, row.item, row.quantity):
-            return "引用内容与原申请不符，未审批。"
         summary = f"#{ticket} {row.player} · {row.item} × {row.quantity}"
+        if quoted and quote not in (
+            receipt(ticket, row.player, row.item, row.quantity),
+            f"{summary}：{STATES['pending']}。",
+        ):
+            return "引用内容与原申请不符，未审批。"
         if action == "show" or row.current_state != "pending":
             return f"{summary}：{STATES[row.current_state]}。"
         outcome = "simulated" if action == "approve" else "rejected"
