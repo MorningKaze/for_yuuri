@@ -16,7 +16,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.9")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.10")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)

@@ -1,5 +1,6 @@
 """单服、仅本机回环。模型与聊天消息均不能指定 RCON 端点或命令。"""
 import re
+from collections.abc import Mapping
 import secrets
 from uuid import UUID
 
@@ -17,15 +18,24 @@ RESULTS = {
 
 def config(settings):
     """只使用本插件面板配置；不允许通过配置改写端点、物品或数量上限。"""
-    raw = settings if isinstance(settings, dict) else {}
+    raw = settings if isinstance(settings, Mapping) else {}
 
     def field(key):
         value = raw.get(key)
         return value.strip() if isinstance(value, str) else ""
 
+    identity_errors = {}
+
     def qq(key):
-        value = field(key)
-        return value if re.fullmatch(r"[1-9][0-9]{4,19}", value) else ""
+        value = raw.get(key)
+        if type(value) is int:
+            value = str(value)
+        if isinstance(value, str):
+            value = value.strip()
+        if isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{4,19}", value):
+            return value
+        identity_errors[key] = "未读取到值" if value is None or value == "" else "格式错误"
+        return ""
 
     password = raw.get("password")
     admin, requester = qq("admin"), qq("player_qq")
@@ -41,7 +51,7 @@ def config(settings):
     return {
         "server": "BEE", "port": 25575, "items": {"cobblestone": 1},
         "bot": qq("bot"), "group": qq("group"), "admins": [admin] if admin else [],
-        "players": players,
+        "players": players, "identity_errors": identity_errors,
         "password": password if isinstance(password, str) and password.strip() else "",
         "enabled": raw.get("enabled") is True,
     }
@@ -141,9 +151,19 @@ def review(cfg, bot, group, sender, action, ticket, quote):
 
 
 def check(cfg, bot, group, sender):
-    admins = cfg.get("admins", [])
-    if not bot or not group or cfg["bot"] != bot or cfg["group"] != group or sender not in admins:
-        return "请核对插件配置中的机器人、授权群和管理员。"
+    checks = (
+        ("bot", "机器人 QQ", cfg["bot"] == bot),
+        ("group", "授权群号", cfg["group"] == group),
+        ("admin", "授权管理员 QQ", sender in cfg["admins"]),
+    )
+    failures = []
+    for key, label_name, matches in checks:
+        reason = cfg["identity_errors"].get(key)
+        if reason or not matches:
+            failures.append(label_name + "：" + (reason or "与当前消息不匹配"))
+    if failures:
+        return ("未连接 RCON。前置核对未通过：" + "；".join(failures)
+                + "。请核对当前机器人、群和发消息的账号；若已填写请保存并重载插件。")
     if not cfg["password"]:
         return "请在受保护的插件配置中填写 RCON 密码，不要发到聊天中。"
     try:
