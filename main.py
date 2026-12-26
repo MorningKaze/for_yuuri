@@ -6,12 +6,13 @@ from astrbot.api.star import Context, Star, register
 from astrbot.api import AstrBotConfig, logger
 import astrbot.api.message_components as Comp
 from .commands.mcmod_search import search_mcmod
+from .commands.mc_players import HELP, manage_binding, query_players, resolve_server
 from .commands.meow import configure_cat_api, get_cat_pic_url
 from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_command
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.0.4")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.1.0")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -152,11 +153,7 @@ class MyPlugin(Star):
         Args:
             server(string): 服务器名，如 BEE、蜜蜂服、neh、ssibalnh 或 susy。
         """
-        aliases = {
-            "bee": "BEE", "蜜蜂服": "BEE", "蜂服": "BEE", "蜜蜂空岛": "BEE",
-            "neh": "neh", "ssibalnh": "ssibalnh", "susy": "susy",
-        }
-        name = aliases.get("".join(server.lower().split())) if isinstance(server, str) else None
+        name = resolve_server(server)
         if not name:
             return "尤莉要查哪一个服呢？可以选 BEE、neh、ssibalnh 或 susy。"
 
@@ -172,6 +169,44 @@ class MyPlugin(Star):
             return await asyncio.to_thread(lookup)
         except Exception:
             return f"尤莉暂时无法确认 {name} 的状态，不一定是停服了哦。"
+
+    @filter.command("mc")
+    async def mc_players(self, event: AstrMessageEvent):
+        """玩家查询：me、where、find 游戏名、online 服务器。"""
+        args = event.message_str.split()[1:]
+        if len(args) == 1 and args[0] in ("me", "where"):
+            result = await query_players(str(event.get_sender_id()), args[0])
+        elif len(args) == 2 and args[0] in ("online", "find"):
+            result = await query_players("", *args)
+        else:
+            result = HELP
+        yield event.plain_result(result)
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mcbind")
+    async def mc_admin_bind(self, event: AstrMessageEvent):
+        """仅 AstrBot 管理员私聊，在游戏内人工核实后维护绑定。"""
+        if not event.is_admin() or not event.is_private_chat():
+            yield event.plain_result("仅限机器人管理员私聊操作。")
+            return
+        try:
+            result = await asyncio.to_thread(manage_binding, event.message_str.split()[1:])
+        except Exception as exc:
+            logger.error(f"维护 MC 绑定失败：{type(exc).__name__}")
+            result = "操作未确认，请检查数据库权限、初始化状态及实际绑定。"
+        yield event.plain_result(result)
+
+    @filter.llm_tool(name="yuuri_mc_players")
+    async def mc_player_tool(self, event: AstrMessageEvent, mode: str, value: str) -> str:
+        """只读查 Minecraft 在线玩家样本。未命中不能断言离线，名字不代表已核验身份。不能修改绑定。
+
+        Args:
+            mode(string): online 查某服有谁；find 跨服查指定游戏名；where 查我在哪个服。
+            value(string): online 传 BEE、蜜蜂服、neh、ssibalnh 或 susy；find 传游戏名；where 传空字符串。
+        """
+        if mode not in ("online", "find", "where"):
+            return "请选择 online、find 或 where。"
+        return await query_players(str(event.get_sender_id()), mode, value)
 
     @filter.command("list")
     async def list_server(self, event: AstrMessageEvent):

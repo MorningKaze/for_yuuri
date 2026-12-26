@@ -332,3 +332,42 @@ class SqlOps:
             return row.rcon_port
         except Exception:
             return "null"
+
+    # MC 查询身份：只允许管理员显式初始化，不修改旧表。
+    def create_mc_bindings(self):
+        self._execute("""
+            IF OBJECT_ID(N'dbo.yuuriMcBinding', N'U') IS NULL
+            CREATE TABLE dbo.yuuriMcBinding (
+                server_name VARCHAR(32) NOT NULL,
+                qq VARCHAR(20) NOT NULL,
+                player VARCHAR(16) COLLATE Latin1_General_100_CI_AS NOT NULL,
+                PRIMARY KEY (server_name, qq),
+                UNIQUE (server_name, player)
+            )
+        """)
+
+    def mc_bindings(self, qq):
+        if not self._table_exists("yuuriMcBinding"):
+            return {}
+        rows = self._fetchall(
+            "SELECT server_name, player FROM dbo.yuuriMcBinding WHERE qq = ? ORDER BY server_name", qq
+        )
+        return {row.server_name: row.player for row in rows}
+
+    def add_mc_binding(self, server, qq, player):
+        try:
+            self._execute(
+                "INSERT INTO dbo.yuuriMcBinding (server_name, qq, player) VALUES (?, ?, ?)",
+                server, qq, player,
+            )
+        except pyodbc.IntegrityError:
+            return False
+        return True
+
+    def remove_mc_binding(self, server, qq, player):
+        row = self._fetchone(
+            "DELETE FROM dbo.yuuriMcBinding OUTPUT DELETED.player "
+            "WHERE server_name = ? AND qq = ? AND player = ?", server, qq, player,
+        )
+        self.conn.commit()
+        return row is not None
