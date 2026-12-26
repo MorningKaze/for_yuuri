@@ -20,5 +20,7 @@ description: 理解 Minecraft Java 1.21.1 群聊中的本人模拟物品申请�
 - unknown：缺乏信息，不编造物品。
 
 ### 数量
+按口语语义判断省略的“一”：本人明确索要单件时，“发个圆石”“来把剑”“送颗钻石”分别等于一个、一把、一颗。用消息里的实际量词作 amount，不要补写没有出现的“一”。例如“给我发个圆石”返回 {"mode":"request","word":"圆石","suggestion":"cobblestone","basis":"exact","alternatives":[],"count":1,"unit":"item","amount":"个"}。
+只有语义明确为单件才这样处理。“几个”“来点”“一些”“十几个”不是单件，数量未定；“个”是物品名称或量词讨论的一部分也不代表申请。裸数字按件。用户质疑为何追问或询问流程是 chat，不得替玩家提交或取消。
 仅提取本轮增量。amount 为本轮数量和单位原文，count 转整数，unit 为 stack（组）、item（件数）或 unknown。数量未提及、矛盾、“几个”均填 0、unknown、空字符串，不根据配方猜数量。单独补单位时 amount 写单位原文。
 有草稿时“来20个”只填 amount="20个", count=20, unit="item"，word 和 suggestion 留空；“一组”是 1 stack。无草稿且只有数字不算新申请。只补物品时不要复述之前的数量。

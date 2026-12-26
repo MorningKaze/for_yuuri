@@ -16,7 +16,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.7")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.8")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -199,8 +199,15 @@ class MyPlugin(Star):
             return
         event.set_extra("yuuri_item_processed", True)
         req.system_prompt = (req.system_prompt or "") + (
-            "\n物品申请由独立流程处理。本次普通对话不要代建申请、追问申请信息或声称已提交。"
+            "\n本群可以直接 @机器人用自然语言申请 Minecraft 物品，无需切换入口或找其他机器人。"
+            "你和申请功能是同一个机器人。普通对话可解释流程，但不能虚构旧流程、停用、提交、审批或发放结果。"
+            "被问到为什么追问时，按实际草稿解释。口语‘发个’通常就是一个，误解时简短致歉。"
         )
+        if old:
+            req.system_prompt += (
+                "\n当前发言人有本人未提交的草稿：" + old.describe()
+                + "。可直接在本群回复补充或纠正，不要让他重走流程。不要展示内部字段。"
+            )
         reply_id = None
         if replies:
             if len(replies) != 1 or str(replies[0].sender_id) != bot:
