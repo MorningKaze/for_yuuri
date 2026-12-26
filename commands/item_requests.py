@@ -44,50 +44,37 @@ def candidates(word):
     return tuple(sorted({key for text, ids in INDEX.items() if word in text for key in ids}))
 
 
-# 模型提出意图，建单前只核对发言人本条正文，不能从引用或聊天历史借用意愿。
-SELF_REQUEST = re.compile(
-    r"(?:^|[，。！？,!?、:：])(?:尤莉|机器人)?(?:麻烦|请|能不能|能否|可以|帮忙|再|也|能)*"
-    r"(?:给我|发我|送我|赏我|奖励我|帮我申请|我(?:也|还|再)?(?:要|想要|想申请|申请|需要|缺|来)|申请)"
-)
-COMMENT = re.compile(r"应该是|可能是|大概是|好像是|他说|她说|[他她]要|[他她]的|不要|不用|别给|不想|取消|举例|比如|假如|如果")
-AMOUNT = re.compile(r"([0-9]+|[一二两三四五六七八九十百]+)\s*(组|个|把|块|颗|张|桶|只|套|枚|根|瓶|件|本|箱)?")
-
-
-def intent_problem(text, count, unit, word):
-    compact = re.sub(r"\s+", "", text)
-    if COMMENT.search(compact) or not SELF_REQUEST.search(compact):
-        return "这条消息没有明确本人索要意愿。不要替别人申请，也不要声称已建单。"
-    # 排除“三叉戟”等物品名称自身的数字。
-    original = re.sub(r"\s+", "", word)
-    prefix, sep, suffix = compact.rpartition(original) if original else ("", "", "")
-    amounts = AMOUNT.findall(prefix + suffix if sep and prefix else compact)
-    if len(amounts) > 1 or re.search(r"[0-9]+\.[0-9]+", compact):
-        return "数量有歧义，未建单。请询问一个明确的数量，并请本人重新说明完整请求。"
-    if amounts:
-        number, measure = amounts[0]
-        if number.isascii() and number != str(count):
-            return "数量与原话不一致，请确认后重新申请。"
-        if measure and (measure == "组") != (unit == "stack"):
-            return "单位不一致，请确认按组还是按个。"
-    return None
-
-
 @dataclass(frozen=True)
 class Pending:
     choices: tuple
+    selected: str
     count: int
     unit: str
     source: str
     expires: float
     tag: str
 
-    def question(self):
-        labels = "、".join(CATALOG[k][2] for k in self.choices)
-        prefix = "你指的是" if len(self.choices) == 1 else "你要哪一种："
-        return f"{prefix}{labels}？请申请人本人回复。〔待选 {self.tag}〕"
-
     def describe(self):
-        return "、".join(f"{CATALOG[k][2]}({k})" for k in self.choices)
+        options = "、".join(f"{CATALOG[k][2]}({k})" for k in self.choices)
+        item = self.selected or ("待选：" + options if options else "未定")
+        return f"物品={item}；数量={self.count or '未定'}；单位={self.unit or '未定'}"
+
+    def question(self):
+        if not self.selected:
+            labels = "、".join(CATALOG[k][2] for k in self.choices)
+            if len(self.choices) == 1:
+                question = f"你指的是{labels}吗？"
+            elif labels:
+                question = f"你要哪一种：{labels}？"
+            else:
+                question = "你想要哪种原版物品？"
+        else:
+            label = CATALOG[self.selected][2]
+            if not self.count:
+                question = f"{label}要多少呀？告诉我具体几个或几组就好。"
+            else:
+                question = f"{label}是要 {self.count} 个还是 {self.count} 组？"
+        return f"{question}〔待选 {self.tag}〕"
 
 
 class ItemRequests:
@@ -100,61 +87,93 @@ class ItemRequests:
             del self.waiting[key]
         return self.waiting.get(scope)
 
-    def resolve(self, scope, source, text, mode, word, suggestion, count, unit, quote=None):
-        pending = self.active(scope)
-        if not all(isinstance(v, str) for v in (mode, word, suggestion, unit)):
+    def resolve(self, scope, source, text, mode, word, suggestion, count, unit, quote, amount):
+        """模型解释本轮增量；只合并当前真实发送者的未过期草稿。"""
+        old = self.active(scope)
+        if not all(isinstance(v, str) for v in (mode, word, suggestion, unit, amount)):
             return "参数不完整，未建单。"
+        if not text.strip() or mode not in ("request", "choose", "cancel"):
+            return "本条没有有效申请，未建单。"
+        if quote is not None and (not old or quote != old.question() or mode == "request"):
+            return "这不是你当前的追问。不会替别人申请；新申请请单独发送。"
         if mode == "cancel":
             self.waiting.pop(scope, None)
-            return "已取消待确认的物品选择，不影响已提交的审批。"
-        if mode == "choose":
-            if not pending or source == pending.source:
-                return "没有可确认的上一条选择，请重新说明物品和数量。"
-            if quote is not None and quote != pending.question():
-                return "引用的不是本人这一次的追问，未建单。"
-            if SELF_REQUEST.search(text) or COMMENT.search(text) or re.search(r"[0-9一二两三四五六七八九十]+[个组桶]", text):
-                return "无法确定是本人选择还是改数量，请本人重新说明完整申请。"
-            direct = [k for k in pending.choices if k in candidates(text)]
-            options = direct if len(direct) == 1 else candidates(suggestion or word)
-            matches = [k for k in pending.choices if k in options]
-            if len(matches) != 1:
-                return "请追问是哪一种：" + pending.describe()
-            key = matches[0]
-            count, unit = pending.count, pending.unit
-        elif mode == "request":
-            if quote and "〔待选 " in quote and not re.search(r"我也(?:想)?要|也给我", text):
-                return "引用追问不能发起新申请，请本人单独说清想要的物品。"
-            problem = intent_problem(text, count, unit, word)
-            if problem:
-                return problem
-            if not re.fullmatch(r"[1-9][0-9]?", str(count)) or unit not in ("item", "stack"):
-                return "请确认正整数数量和单位（个或组），未建单。"
-            count = int(count)
-            if count > 64:
-                return "模拟审批每单最多 64 个物品。"
-            raw = normalize(word)
-            if not raw or raw not in normalize(text):
-                return "请按玩家本条消息中的原始物品称呼查询，不要自行替换。"
-            # 即使模型把“橡木”提前改写成 oak_log，也不跳过歧义确认。
-            options = candidates(word)
-            exact = raw in ALIASES or raw in INDEX
-            if not options and suggestion:
-                options = candidates(suggestion)
-                exact = False
-            if not options or len(options) > 8:
-                return "原版库未找到明确物品或候选过多，请玩家补充具体名称。未建单。"
-            if len(options) != 1 or not exact or raw == "水":
-                self.waiting[scope] = p = Pending(
-                    options, count, unit, source, monotonic() + 300, secrets.token_hex(4).upper()
-                )
-                return p
-            key = options[0]
-        else:
-            return "未知操作，未建单。"
-        if key in ("air", "bundle"):
+            return "已取消本人待确认的草稿，不影响已提交的审批。"
+        if old and source == old.source:
+            return "请等待玩家下一条回复。"
+        if mode == "choose" and not old:
+            return "没有本人的有效草稿，请重新说明物品和数量。"
+        if mode == "request":
+            old = None
+        body = normalize(text)
+        raw = normalize(word)
+        evidence = normalize(amount)
+        if raw and raw not in body:
+            if old and old.selected and evidence:
+                raw = ""
+            else:
+                return "物品需要来自本人这条消息，未提交。"
+        if evidence and evidence not in body:
+            return "数量没有出现在本人本条消息中，未提交。"
+        if not re.fullmatch(r"0|[1-9][0-9]?", str(count)) or int(count) > 64:
+            return "请提供 1–64 的整数数量。"
+        count = int(count)
+        if unit not in ("item", "stack", "unknown"):
+            return "请确认单位是个还是组。"
+        if not old and not raw and not evidence:
+            return "请本人说明想申请的物品或数量。"
+
+        selected = old.selected if old else ""
+        choices = old.choices if old else ()
+        quantity = old.count if old else 0
+        measure = old.unit if old else ""
+        # 未提供新数量时不接受模型从群聊历史补出的数字。
+        if evidence:
+            digits = re.findall(r"[0-9]+", evidence)
+            if len(digits) > 1 or (digits and int(digits[0]) != count):
+                count = 0
+            if count:
+                quantity = count
+            elif not (old and old.count and not old.unit and unit != "unknown"):
+                quantity = 0
+            if unit != "unknown":
+                measure = unit
+
+        if raw:
+            proposed = normalize(suggestion)
+            if proposed not in CATALOG:
+                proposed = ""
+            options = candidates(raw)
+            if choices and not selected:
+                # “第二种”“砍树掉的”“对”等由模型解释，但不能越过原候选集。
+                hits = [k for k in choices if k in options]
+                if len(hits) == 1:
+                    selected = hits[0]
+                elif proposed in choices and (not hits or proposed in hits):
+                    selected = proposed
+                else:
+                    return "请从本人原有候选中确认，或重新发起申请：" + old.describe()
+            elif not selected or proposed != selected:
+                exact = raw in ALIASES or raw in INDEX
+                selected = ""
+                if exact and len(options) == 1 and raw != "水":
+                    selected = options[0]
+                    choices = ()
+                elif 0 < len(options) <= 8:
+                    choices = options
+                elif proposed:
+                    choices = (proposed,)
+                else:
+                    choices = ()
+        if selected in ("air", "bundle"):
             return "空气或实验性收纳袋不在当前模拟范围。"
-        quantity = count * (CATALOG[key][3] if unit == "stack" else 1)
-        if quantity > 64:
-            return f"换算后是 {quantity} 个，超过单次模拟上限 64，未建单。"
+        if not selected or not quantity or not measure:
+            draft = Pending(choices, selected, quantity, measure, source,
+                            monotonic() + 300, secrets.token_hex(4).upper())
+            self.waiting[scope] = draft
+            return draft
+        total = quantity * (CATALOG[selected][3] if measure == "stack" else 1)
+        if total > 64:
+            return f"换算后是 {total} 个，超过单次模拟上限 64，未建单。"
         self.waiting.pop(scope, None)
-        return CATALOG[key][2], quantity
+        return CATALOG[selected][2], total

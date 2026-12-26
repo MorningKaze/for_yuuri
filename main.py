@@ -15,7 +15,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.3")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.4")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -183,30 +183,35 @@ class MyPlugin(Star):
         if event.is_private_chat():
             return
         req.system_prompt = (req.system_prompt or "") + (
-            "\nMinecraft：可用 yuuri_item_request 提交模拟申请，不能实际发放。"
-            "当玩家本人明确索要物品（例如给我来8个绿宝）时调用该工具，不要因旧对话说没有工具。"
-            "只看当前发言人正文，第三方解释、猜测、转述和引用都不是新申请。"
-            "数量矛盾先问清；小黑的蛋可能是末影人刷怪蛋或末影珍珠。未收到回执不得宣称成功。"
+            "\nMinecraft：你可以帮玩家提交原版物品模拟申请，不能实际发放。"
+            "根据语义判断发言人是否在为自己索要物品，不依赖固定话术。讨论、转述、替别人回答都不建单。"
+            "明确申请即使缺少物品、数量或单位，也要先调用 yuuri_item_request 保存草稿，"
+            "不要只在聊天里追问。只提取本人本轮说出的信息，不从配方、别人或旧聊天推算数量。"
+            "例如‘给我来几个做附魔台用的钻石’使用 request, word=钻石, suggestion=diamond, "
+            "count=0, unit=unknown, amount=空字符串。‘10个甚至9个’也填0。"
+            "不要复述工具指令或声称已发放。"
         )
         pending = self.item_requests.active(self._item_scope(event))
         if pending:
             req.system_prompt += (
-                "\n当前发言人有待选原版物品：" + pending.describe()
-                + "。仅当本条明确回答该追问时调用 yuuri_item_request，mode=choose，"
-                "suggestion 填对应英文 ID；不要替玩家决定。数量沿用原申请。"
+                "\n只有当前玩家的这份草稿有效：" + pending.describe()
+                + "。补充或纠正用 choose，只填本条新增信息。‘来10个’填 word 和 suggestion 为空字符串，"
+                "amount=10个, count=10, unit=item。‘木板’或‘对’只选物品，count=0，amount 为空。"
+                "只有一个候选时肯定回答选它；多个候选不能凭‘对’猜测。无关闲聊不要调用。"
             )
 
     @filter.llm_tool(name="yuuri_item_request")
     async def item_request(self, event: AstrMessageEvent, mode: str, word: str,
-                           suggestion: str, count: int, unit: str) -> str:
-        """群内玩家明确索要 Minecraft 物品时调用，含口语、代称和追问回答。只申请模拟审批，不能真实发放。普通讨论、他人的请求、审批指令不调用。首次请求只调用一次；不清楚数量先追问。
+                           suggestion: str, count: int, unit: str, amount: str) -> str:
+        """本人提出 Minecraft 物品模拟申请或回答自己的追问时调用。信息不全也必须先调工具保存，不能自行假定数量。每条消息只调一次。
 
         Args:
-            mode(string): request 新申请，choose 回答本人的上一次追问，cancel 取消待选。
-            word(string): 本条消息中原样物品称呼，不含数量，例如橡木、小黑珍珠。回答时填原话。
-            suggestion(string): 按上下文推断的原版 ID，例如 oak_log；不确定填空字符串。砍树得到 oak_log，六面树皮是 oak_wood。
-            count(number): 数量，中文数字转整数，一组填 1。choose 和 cancel 填 1。
-            unit(string): 组用 stack，个、把等用 item。choose 和 cancel 填 item。
+            mode(string): request 本人新申请；choose 继续自己的草稿（含只补数量）；cancel 取消草稿。
+            word(string): 当前消息内物品原称或选择原话，只补数量时填空字符串。
+            suggestion(string): 依据语境推断的英文物品 ID，选择时限本人候选；不确定或只补数量填空字符串。
+            count(number): 本条明确数量转整数，几、一些、矛盾或未提及均填0。
+            unit(string): 组用 stack，个或按件计数用 item，没提及或有歧义用 unknown。
+            amount(string): 本条明确的数量和单位原文，如一组、10个、两把；只补单位可填组。未说明或不确定填空字符串。
         """
         bot, group, sender = scope = self._item_scope(event)
         source = str(getattr(event.message_obj, "message_id", "") or "")
@@ -225,7 +230,7 @@ class MyPlugin(Star):
             return "本条已处理，请等待下一条玩家消息。"
         event.set_extra("yuuri_item_processed", True)
         resolved = self.item_requests.resolve(
-            scope, source, body, mode, word, suggestion, count, unit, quote
+            scope, source, body, mode, word, suggestion, count, unit, quote, amount
         )
         if isinstance(resolved, str):
             return resolved
