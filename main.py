@@ -8,6 +8,7 @@ from astrbot.api import AstrBotConfig, logger
 import astrbot.api.message_components as Comp
 from .commands.mcmod_search import search_mcmod
 from .commands.mc_players import HELP, manage_binding, query_players, resolve_server
+from .commands.item_intent import parse_intent
 from .commands.item_requests import ItemRequests, Pending
 from .commands.approval import process as process_approval
 from .commands.meow import configure_cat_api, get_cat_pic_url
@@ -15,10 +16,11 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.4")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.5")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
+        self.item_provider_context = context
         self.item_requests = ItemRequests()
         self.config = config
         self._apply_config()
@@ -180,77 +182,77 @@ class MyPlugin(Star):
 
     @filter.on_llm_request()
     async def item_context(self, event: AstrMessageEvent, req: ProviderRequest):
-        if event.is_private_chat():
+        """在普通群聊生成前提取结构化意图，不依赖模型自主调用工具。"""
+        if (event.is_private_chat() or event.get_platform_name() != "aiocqhttp"
+                or event.get_extra("yuuri_item_processed")):
             return
-        req.system_prompt = (req.system_prompt or "") + (
-            "\nMinecraft：你可以帮玩家提交原版物品模拟申请，不能实际发放。"
-            "根据语义判断发言人是否在为自己索要物品，不依赖固定话术。讨论、转述、替别人回答都不建单。"
-            "明确申请即使缺少物品、数量或单位，也要先调用 yuuri_item_request 保存草稿，"
-            "不要只在聊天里追问。只提取本人本轮说出的信息，不从配方、别人或旧聊天推算数量。"
-            "例如‘给我来几个做附魔台用的钻石’使用 request, word=钻石, suggestion=diamond, "
-            "count=0, unit=unknown, amount=空字符串。‘10个甚至9个’也填0。"
-            "不要复述工具指令或声称已发放。"
-        )
-        pending = self.item_requests.active(self._item_scope(event))
-        if pending:
-            req.system_prompt += (
-                "\n只有当前玩家的这份草稿有效：" + pending.describe()
-                + "。补充或纠正用 choose，只填本条新增信息。‘来10个’填 word 和 suggestion 为空字符串，"
-                "amount=10个, count=10, unit=item。‘木板’或‘对’只选物品，count=0，amount 为空。"
-                "只有一个候选时肯定回答选它；多个候选不能凭‘对’猜测。无关闲聊不要调用。"
-            )
-
-    @filter.llm_tool(name="yuuri_item_request")
-    async def item_request(self, event: AstrMessageEvent, mode: str, word: str,
-                           suggestion: str, count: int, unit: str, amount: str) -> str:
-        """本人提出 Minecraft 物品模拟申请或回答自己的追问时调用。信息不全也必须先调工具保存，不能自行假定数量。每条消息只调一次。
-
-        Args:
-            mode(string): request 本人新申请；choose 继续自己的草稿（含只补数量）；cancel 取消草稿。
-            word(string): 当前消息内物品原称或选择原话，只补数量时填空字符串。
-            suggestion(string): 依据语境推断的英文物品 ID，选择时限本人候选；不确定或只补数量填空字符串。
-            count(number): 本条明确数量转整数，几、一些、矛盾或未提及均填0。
-            unit(string): 组用 stack，个或按件计数用 item，没提及或有歧义用 unknown。
-            amount(string): 本条明确的数量和单位原文，如一组、10个、两把；只补单位可填组。未说明或不确定填空字符串。
-        """
         bot, group, sender = scope = self._item_scope(event)
         source = str(getattr(event.message_obj, "message_id", "") or "")
-        if (event.is_private_chat() or not group.isdigit() or group == "0"
-                or not bot.isdigit() or not sender.isdigit() or not source or source == "0"):
-            return "请在群里由本人发起申请。"
         parts = event.get_messages()
         body = "".join(p.text for p in parts if isinstance(p, Comp.Plain)).strip()
         replies = [p for p in parts if isinstance(p, Comp.Reply)]
-        quote = None
-        if replies:
-            quote = ""
-            if len(replies) == 1 and str(replies[0].sender_id) == bot:
-                quote = (replies[0].message_str or replies[0].text or "").strip()
-        if event.get_extra("yuuri_item_processed"):
-            return "本条已处理，请等待下一条玩家消息。"
+        if (not body or not source or source == "0" or not group.isdigit() or group == "0"
+                or not bot.isdigit() or not sender.isdigit()):
+            return
+        old = self.item_requests.active(scope)
+        if not event.is_at_or_wake_command and not (old and replies):
+            return
         event.set_extra("yuuri_item_processed", True)
-        resolved = self.item_requests.resolve(
-            scope, source, body, mode, word, suggestion, count, unit, quote, amount
+        req.system_prompt = (req.system_prompt or "") + (
+            "\n物品申请由独立流程处理。本次普通对话不要代建申请、追问申请信息或声称已提交。"
         )
-        if isinstance(resolved, str):
-            return resolved
+        reply_id = None
+        if replies:
+            if len(replies) != 1 or str(replies[0].sender_id) != bot:
+                return
+            reply_id = str(replies[0].id)
+            if not old or not old.reply_id or old.reply_id != reply_id:
+                return
         try:
-            if isinstance(resolved, Pending):
-                await event.send(event.plain_result(resolved.question()))
+            intent = await parse_intent(self.item_provider_context, event.unified_msg_origin, body, old)
+        except Exception as exc:
+            logger.warning(f"物品意图解析失败：{type(exc).__name__}")
+            if reply_id:
                 event.stop_event()
-                return "已发送追问，未建单。"
-            result = await asyncio.to_thread(
-                process_approval, bot, group, sender, source, False, "", "", resolved
+                await event.send(event.plain_result("这次没能解析你的回答，草稿保留，请再试一次。"))
+            return
+        mode = intent["mode"]
+        if mode == "chat":
+            return
+        event.stop_event()
+        if self.item_requests.active(scope) is not old:
+            await event.send(event.plain_result("草稿已变更或过期，请按最新问题回复。"))
+            return
+        word = intent.get("word") or ""
+        amount = intent.get("amount") or ""
+        if old and mode != "cancel" and (reply_id or (amount and not word)):
+            mode = "choose"
+        try:
+            resolved = self.item_requests.resolve(
+                scope, source, body, mode, word, intent.get("suggestion") or "",
+                intent.get("count", 0), intent.get("unit") or "unknown", reply_id, amount
             )
-            if result.startswith("【模拟申请 #"):
-                # 直接发送原始回执，避免模型改写导致引用比对失败。
-                await event.send(event.plain_result(result))
-                event.stop_event()
-                return "已直接发送模拟申请回执。不要重复回执、编号或声称已发放。"
-            return result
+            if isinstance(resolved, Pending):
+                # 先保存草稿，后发追问；直接取得 OneBot 消息 ID，不在正文暴露标识。
+                sent = await event.bot.send_group_msg(
+                    group_id=int(group),
+                    message=[{"type": "text", "data": {"text": resolved.question()}}],
+                )
+                if isinstance(sent, dict) and sent.get("message_id"):
+                    resolved.reply_id = str(sent["message_id"])
+                else:
+                    logger.warning("追问未返回消息编号，仅支持原玩家直接 @ 补充。")
+                return
+            if isinstance(resolved, str):
+                result = resolved
+            else:
+                result = await asyncio.to_thread(
+                    process_approval, bot, group, sender, source, False, "", "", resolved
+                )
         except Exception as exc:
             logger.error(f"模拟申请异常：{type(exc).__name__}")
-            return "提交结果未确认，请核对群内回执，勿重复申请。"
+            result = "申请状态未确认，请检查回执，勿重复提交。"
+        await event.send(event.plain_result(result))
 
     @filter.regex(r"^(?:approval(?:\s|$)|允许一次$|拒绝$)")
     async def yuuri_approval(self, event: AstrMessageEvent):

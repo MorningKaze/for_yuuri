@@ -1,7 +1,6 @@
 """原版 1.21.1 模拟申请；模型解释语义，程序决定候选、数量和归属。"""
 import json
 import re
-import secrets
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
@@ -44,7 +43,7 @@ def candidates(word):
     return tuple(sorted({key for text, ids in INDEX.items() if word in text for key in ids}))
 
 
-@dataclass(frozen=True)
+@dataclass
 class Pending:
     choices: tuple
     selected: str
@@ -52,7 +51,7 @@ class Pending:
     unit: str
     source: str
     expires: float
-    tag: str
+    reply_id: str = ""
 
     def describe(self):
         options = "、".join(f"{CATALOG[k][2]}({k})" for k in self.choices)
@@ -74,7 +73,7 @@ class Pending:
                 question = f"{label}要多少呀？告诉我具体几个或几组就好。"
             else:
                 question = f"{label}是要 {self.count} 个还是 {self.count} 组？"
-        return f"{question}〔待选 {self.tag}〕"
+        return question
 
 
 class ItemRequests:
@@ -94,7 +93,7 @@ class ItemRequests:
             return "参数不完整，未建单。"
         if not text.strip() or mode not in ("request", "choose", "cancel"):
             return "本条没有有效申请，未建单。"
-        if quote is not None and (not old or quote != old.question() or mode == "request"):
+        if quote is not None and (not old or not old.reply_id or quote != old.reply_id or mode == "request"):
             return "这不是你当前的追问。不会替别人申请；新申请请单独发送。"
         if mode == "cancel":
             self.waiting.pop(scope, None)
@@ -108,6 +107,8 @@ class ItemRequests:
         body = normalize(text)
         raw = normalize(word)
         evidence = normalize(amount)
+        if old and old.selected and evidence and raw == evidence:
+            raw = ""
         if raw and raw not in body:
             if old and old.selected and evidence:
                 raw = ""
@@ -169,7 +170,7 @@ class ItemRequests:
             return "空气或实验性收纳袋不在当前模拟范围。"
         if not selected or not quantity or not measure:
             draft = Pending(choices, selected, quantity, measure, source,
-                            monotonic() + 300, secrets.token_hex(4).upper())
+                            monotonic() + 300)
             self.waiting[scope] = draft
             return draft
         total = quantity * (CATALOG[selected][3] if measure == "stack" else 1)
