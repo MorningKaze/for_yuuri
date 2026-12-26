@@ -333,41 +333,59 @@ class SqlOps:
         except Exception:
             return "null"
 
-    # MC 查询身份：只允许管理员显式初始化，不修改旧表。
+    # 仅管理员显式初始化。建表与一次性导入共享 pyodbc 默认事务。
+    def mc_accounts_ready(self):
+        return self._fetchone("SELECT OBJECT_ID(N'dbo.yuuriMcAccount', N'U')")[0] is not None
+
     def create_mc_bindings(self):
-        self._execute("""
-            IF OBJECT_ID(N'dbo.yuuriMcBinding', N'U') IS NULL
-            CREATE TABLE dbo.yuuriMcBinding (
-                server_name VARCHAR(32) NOT NULL,
-                qq VARCHAR(20) NOT NULL,
-                player VARCHAR(16) COLLATE Latin1_General_100_CI_AS NOT NULL,
-                PRIMARY KEY (server_name, qq),
-                UNIQUE (server_name, player)
-            )
-        """)
+        if self.mc_accounts_ready():
+            return "全局绑定表已就绪，不重复导入旧绑定。"
+        migrated = skipped = 0
+        with self.conn.cursor() as cursor:
+            cursor.execute("""
+                CREATE TABLE dbo.yuuriMcAccount (
+                    qq VARCHAR(20) NOT NULL PRIMARY KEY,
+                    player VARCHAR(16) COLLATE Latin1_General_100_CI_AS NOT NULL UNIQUE
+                )
+            """)
+            if self._fetchone("SELECT OBJECT_ID(N'dbo.yuuriMcBinding', N'U')")[0] is not None:
+                # 同一对跨服重复只计一次；任一方向有冲突都不自动选取。
+                cursor.execute("""
+                    WITH pairs AS (
+                        SELECT DISTINCT qq, player FROM dbo.yuuriMcBinding
+                    )
+                    SELECT qq, player, COUNT(*) OVER (PARTITION BY qq),
+                           COUNT(*) OVER (PARTITION BY player)
+                    FROM pairs
+                """)
+                for qq, player, names, owners in cursor.fetchall():
+                    if names != 1 or owners != 1:
+                        skipped += 1
+                        continue
+                    cursor.execute(
+                        "INSERT INTO dbo.yuuriMcAccount (qq, player) VALUES (?, ?)", qq, player
+                    )
+                    migrated += 1
+        self.conn.commit()
+        return f"全局绑定表已就绪。迁移 {migrated} 对，跳过冲突 {skipped} 对。旧表保留。"
 
-    def mc_bindings(self, qq):
-        if not self._table_exists("yuuriMcBinding"):
-            return {}
-        rows = self._fetchall(
-            "SELECT server_name, player FROM dbo.yuuriMcBinding WHERE qq = ? ORDER BY server_name", qq
-        )
-        return {row.server_name: row.player for row in rows}
+    def mc_player(self, qq):
+        row = self._fetchone("SELECT player FROM dbo.yuuriMcAccount WHERE qq = ?", qq)
+        return row.player if row else None
 
-    def add_mc_binding(self, server, qq, player):
+    def add_mc_binding(self, qq, player):
         try:
             self._execute(
-                "INSERT INTO dbo.yuuriMcBinding (server_name, qq, player) VALUES (?, ?, ?)",
-                server, qq, player,
+                "INSERT INTO dbo.yuuriMcAccount (qq, player) VALUES (?, ?)", qq, player
             )
         except pyodbc.IntegrityError:
             return False
         return True
 
-    def remove_mc_binding(self, server, qq, player):
+    def remove_mc_binding(self, qq, player):
         row = self._fetchone(
-            "DELETE FROM dbo.yuuriMcBinding OUTPUT DELETED.player "
-            "WHERE server_name = ? AND qq = ? AND player = ?", server, qq, player,
+            "DELETE FROM dbo.yuuriMcAccount OUTPUT DELETED.player WHERE qq = ? AND player = ?",
+            qq, player,
         )
         self.conn.commit()
         return row is not None

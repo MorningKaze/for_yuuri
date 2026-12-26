@@ -1,4 +1,4 @@
-"""玩家名按服绑定，仅作查询，不提供游戏权限。"""
+"""正版游戏名全局绑定，仅作查询，不提供游戏权限。"""
 import asyncio
 import re
 
@@ -11,6 +11,7 @@ ALIASES.update(dict.fromkeys(("蜜蜂服", "蜂服", "蜜蜂空岛"), "BEE"))
 PLAYER = re.compile(r"[A-Za-z0-9_]{1,16}")
 QQ = re.compile(r"[1-9][0-9]{4,19}")
 LIMIT = asyncio.Semaphore(4)
+INIT_NOTICE = "请 AstrBot 管理员先执行 mcbind init 初始化全局绑定表。"
 HELP = "/mc me 查看绑定；/mc where 查自己；/mc find 玩家名；/mc online BEE"
 
 
@@ -20,9 +21,12 @@ def resolve_server(value):
 
 def load_targets(servers, qq):
     with SqlOps() as sql:
-        bindings = sql.mc_bindings(qq) if qq else {}
-        addresses = {s: sql.get_ip(s) for s in servers if not qq or s in bindings}
-    return bindings, addresses
+        if qq and not sql.mc_accounts_ready():
+            return None, {}, INIT_NOTICE
+        player = sql.mc_player(qq) if qq else None
+        if qq and not player:
+            return None, {}, "你还没有绑定正版游戏名，请联系管理员核实后绑定。"
+        return player, {s: sql.get_ip(s) for s in servers}, None
 
 
 async def inspect_server(server, address, player):
@@ -57,15 +61,16 @@ async def query_players(sender, mode, value=""):
         servers = (server,) if mode == "online" else SERVERS
         if mode == "me":
             servers = ()
-        bindings, addresses = await asyncio.to_thread(load_targets, servers, sender if personal else None)
-        if personal and not bindings:
-            return "你还没有绑定游戏名，请联系机器人管理员在游戏内核实后绑定。"
+        player, addresses, notice = await asyncio.to_thread(
+            load_targets, servers, sender if personal else None
+        )
+        if notice:
+            return notice
         if mode == "me":
-            return "你的绑定：" + "、".join(f"{s}：{n}" for s, n in bindings.items())
-        if not addresses:
-            return "当前支持的服务器没有对应绑定。"
+            return f"你的正版游戏名：{player}（全服通用）"
+        target = value if mode == "find" else player
         results = await asyncio.gather(*(
-            inspect_server(s, addr, bindings[s] if personal else value if mode == "find" else None)
+            inspect_server(s, addr, target)
             for s, addr in addresses.items()
         ))
         return "\n".join(results)
@@ -76,20 +81,18 @@ async def query_players(sender, mode, value=""):
 def manage_binding(args):
     if args == ["init"]:
         with SqlOps() as sql:
-            sql.create_mc_bindings()
-        return "玩家绑定表已就绪。"
-    if len(args) != 4 or args[0] not in ("add", "del"):
-        return "/mcbind init 或 /mcbind add|del 服务器 QQ号 游戏名"
-    action, raw, qq, player = args
-    server = resolve_server(raw)
-    if not server or not QQ.fullmatch(qq) or not PLAYER.fullmatch(player):
-        return "请核对服务器、QQ号及游戏名。"
+            return sql.create_mc_bindings()
+    if len(args) != 3 or args[0] not in ("add", "del"):
+        return "/mcbind init 或 /mcbind add|del QQ号 正版游戏名（无需服务器名）"
+    action, qq, player = args
+    if not QQ.fullmatch(qq) or not PLAYER.fullmatch(player):
+        return "请核对 QQ 号和正版游戏名。"
     with SqlOps() as sql:
+        if not sql.mc_accounts_ready():
+            return INIT_NOTICE
         if action == "del":
-            changed = sql.remove_mc_binding(server, qq, player)
-            return "已解除绑定。" if changed else "没有完全匹配的绑定。"
-        if server not in (sql.list_server() or []):
-            return "无法确认该服务器已登记。"
-        if not sql.add_mc_binding(server, qq, player):
-            return "本服已有该账号或游戏名的绑定，未覆盖。"
-        return f"已绑定 {server} 的 {player}，仅供查询。"
+            changed = sql.remove_mc_binding(qq, player)
+            return "已解除全局绑定。" if changed else "没有完全匹配的绑定。"
+        if not sql.add_mc_binding(qq, player):
+            return "该 QQ 或游戏名已有绑定，未覆盖。"
+        return f"已绑定正版游戏名 {player}，全服通用，仅供查询。"

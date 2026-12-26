@@ -2,13 +2,11 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.1.1。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.0。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
 ## 功能列表
-
-启用支持工具调用的对话模型和 yuuri_mc_status 后，可问「蜜蜂服现在有多少人在线？」。支持 BEE（蜜蜂服、蜂服、蜜蜂空岛）、neh、ssibalnh、susy。仅查询响应状态和人数，不判断玩家身份。
 
 | 指令 | 功能 | 说明 |
 | --- | --- | --- |
@@ -21,6 +19,10 @@
 | `/meow` | 猫猫图 | 从 TheCatAPI 获取一张猫猫图并发送。 |
 | `/list` | 服务器列表 | 查看数据库中已配置的 Minecraft 服务器。 |
 | `/list 服务器名` | 服务器状态 | 查询指定 Minecraft 服务器在线状态，并渲染为图片。 |
+| `/mc online 服务器名` | 在线名单 | 查看指定服公开的玩家样本。 |
+| `/mc find 游戏名` | 跨服查人 | 在四个服的样本中查找游戏名。 |
+| `/mc me`、`/mc where` | 我的账号 | 查看全局绑定、跨服查自己。 |
+| `/mcbind init`、`add`、`del` | 管理员 | 初始化、绑定或解绑正版游戏名。 |
 | `/testdb` | 数据库测试 | 测试 SQL Server 连接并列出 `serverTable` 中的服务器。 |
 | `/helloworld` | 示例指令 | AstrBot 插件模板保留的示例指令。 |
 
@@ -81,7 +83,7 @@ resources/templates/osu_recent.html
 
 ```text
 /list
-/list GSE
+/list BEE
 ```
 
 `/list` 会列出数据库中已配置的服务器名。
@@ -105,6 +107,15 @@ resources/templates/mc_server_status.html
 
 > 已按当前需求移除 RCON 查询逻辑。由于高版本 Minecraft 服务器可能匿名化或隐藏玩家 sample，因此有时只能显示在线人数，无法显示具体玩家名。
 
+### Minecraft 玩家与绑定 `/mc`、`/mcbind`
+
+首次使用或从旧版升级时，由 AstrBot 管理员在群聊或私聊执行 /mcbind init。只在首次建表时合并旧记录：同一对跨服重复只算一次；一对多或多对一均跳过，管理员核实后手动补绑。重复初始化不会恢复已解除的绑定。
+管理员核对归属后使用 /mcbind add QQ号 Steve，也可把 QQ号 换成真实 @群成员。解绑用 /mcbind del QQ号 Steve。一个 QQ 对应一个正版游戏名，所有服通用。只用于查询，不验证 UUID 或账号所有权；改名需解除后重新绑定。
+
+用 `/mc me` 查看绑定，再用 `/mc where` 查自己。也可直接用 `/mc online BEE` 或 `/mc find Steve`，无需绑定。群内查询会显示游戏名。示例的 / 可替换为机器人实际指令前缀。
+
+启用支持工具调用的对话模型和 yuuri_mc_status 后，可问「蜜蜂服现在有多少人在线？」。支持 BEE（蜜蜂服、蜂服、蜜蜂空岛）、neh、ssibalnh、susy。仅查询响应状态和人数，不判断玩家身份。 启用 yuuri_mc_players 后可问「蜜蜂服有谁」「我在哪个服」。Ping 样本不一定完整，没找到不代表离线。
+
 ## 项目结构
 
 ```text
@@ -120,6 +131,7 @@ ForYuuri/
 │  ├─ mcmod_search.py              # MC百科搜索
 │  ├─ meow.py                      # 猫猫图
 │  ├─ osu.py                       # osu! 查询与绑定
+│  ├─ mc_players.py                # 玩家查询与全局绑定
 │  └─ server_list.py               # Minecraft 服务器状态查询
 ├─ utils/
 │  ├─ __init__.py
@@ -196,6 +208,10 @@ trust_server_certificate: true
 | `ip` | `VARCHAR(400)` | 服务器地址，例如 `example.com:25565` |
 | `rcon_port` | `VARCHAR(32)` | 历史字段，目前 `/list` 不再使用 RCON |
 
+### `dbo.yuuriMcAccount`
+
+QQ 号 `qq` 为主键，游戏名 `player` 唯一且不区分大小写，不存服务器。旧表 `dbo.yuuriMcBinding` 保留，不再写入。
+
 ### `vtbTable`
 
 从旧版功能迁移保留。
@@ -270,11 +286,3 @@ AstrBot 会在载入插件时自动解析该文件，并在管理面板中提供
 ## 支持
 
 - [mgKze 的仓库](https://github.com/MorningKaze/for_yuuri)
-
-## Minecraft 玩家查询（v1.1.1）
-
-- /mc online 蜜蜂服：查询一个服公开的玩家样本。/mc find Steve：同时查 BEE、neh、ssibalnh、susy。两项无需建新表。
-- /mc me：查看自己绑定的游戏名。/mc where：只查自己已绑定的服务器。群里查询会公开对应游戏名。
-- 人格启用 yuuri_mc_players 后可问「蜜蜂服有谁」「Steve 在线吗」「我在哪个服」。名单只是 Ping 样本，不提供完整名单或身份认证。
-- 仅 AstrBot 管理员可在群聊或私聊操作；群内可用真实 @群成员 替代 QQ号，例如 /mcbind add BEE @群成员 Steve。请勿同时填写 QQ 号和提及。先确认数据库权限，再发 /mcbind init 创建独立表 dbo.yuuriMcBinding。管理员在游戏内核对账号归属后发 /mcbind add BEE QQ号 Steve（替换示例值）。每服双向唯一，不覆盖。解除用 /mcbind del BEE QQ号 Steve。
-- 绑定只用于查名，未验证 UUID，不得用于发放物品或授权。工具无写权限。

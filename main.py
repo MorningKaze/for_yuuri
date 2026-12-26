@@ -12,7 +12,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.1.1")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.0")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -208,11 +208,11 @@ class MyPlugin(Star):
                     parts.append(" @target ")
             if target is not None:
                 tokens = "".join(parts).split()
-                if (len(tokens) != 5 or not tokens[0].endswith("mcbind")
-                        or tokens[1] not in ("add", "del") or tokens[3] != "@target"):
-                    yield event.plain_result("格式：/mcbind add|del BEE @群成员 游戏名")
+                if (len(tokens) != 4 or not tokens[0].endswith("mcbind")
+                        or tokens[1] not in ("add", "del") or tokens[2] != "@target"):
+                    yield event.plain_result("格式：/mcbind add|del @群成员 正版游戏名")
                     return
-                args = [tokens[1], tokens[2], target, tokens[4]]
+                args = [tokens[1], target, tokens[3]]
             result = await asyncio.to_thread(manage_binding, args)
         except Exception as exc:
             logger.error(f"维护 MC 绑定失败：{type(exc).__name__}")
