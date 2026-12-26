@@ -1,4 +1,5 @@
 import asyncio
+from astrbot.api.provider import ProviderRequest
 from pathlib import Path
 
 from astrbot.api.event import filter, AstrMessageEvent
@@ -7,16 +8,18 @@ from astrbot.api import AstrBotConfig, logger
 import astrbot.api.message_components as Comp
 from .commands.mcmod_search import search_mcmod
 from .commands.mc_players import HELP, manage_binding, query_players, resolve_server
+from .commands.item_requests import ItemRequests
 from .commands.approval import process as process_approval
 from .commands.meow import configure_cat_api, get_cat_pic_url
 from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_command
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.1")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.2")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
+        self.item_requests = ItemRequests()
         self.config = config
         self._apply_config()
 
@@ -171,7 +174,58 @@ class MyPlugin(Star):
         except Exception:
             return f"尤莉暂时无法确认 {name} 的状态，不一定是停服了哦。"
 
-    @filter.regex(r"^(?:审批(?:\s|$)|申请(?:\s|[0-9]|$)|(?:给我|奖励我)\s*[0-9]|允许一次$|拒绝$)")
+    @staticmethod
+    def _item_scope(event):
+        return (str(event.get_self_id()), str(event.get_group_id() or ""), str(event.get_sender_id()))
+
+    @filter.on_llm_request()
+    async def item_context(self, event: AstrMessageEvent, req: ProviderRequest):
+        if event.is_private_chat():
+            return
+        pending = self.item_requests.active(self._item_scope(event))
+        if pending:
+            req.system_prompt += (
+                "\n当前发言人有待选原版物品：" + pending.describe()
+                + "。仅当本条明确回答该追问时调用 yuuri_item_request，mode=choose，"
+                "suggestion 填对应英文 ID；不要替玩家决定。数量沿用原申请。"
+            )
+
+    @filter.llm_tool(name="yuuri_item_request")
+    async def item_request(self, event: AstrMessageEvent, mode: str, word: str,
+                           suggestion: str, count: int, unit: str) -> str:
+        """群内玩家明确索要 Minecraft 物品时调用，含口语、代称和追问回答。只申请模拟审批，不能真实发放。普通讨论、他人的请求、审批指令不调用。首次请求只调用一次；不清楚数量先追问。
+
+        Args:
+            mode(string): request 新申请，choose 回答本人的上一次追问，cancel 取消待选。
+            word(string): 本条消息中原样物品称呼，不含数量，例如橡木、小黑珍珠。回答时填原话。
+            suggestion(string): 按上下文推断的原版 ID，例如 oak_log；不确定填空字符串。砍树得到 oak_log，六面树皮是 oak_wood。
+            count(number): 数量，中文数字转整数，一组填 1。choose 和 cancel 填 1。
+            unit(string): 组用 stack，个、把等用 item。choose 和 cancel 填 item。
+        """
+        bot, group, sender = scope = self._item_scope(event)
+        source = str(getattr(event.message_obj, "message_id", "") or "")
+        if (event.is_private_chat() or not group.isdigit() or group == "0"
+                or not bot.isdigit() or not sender.isdigit() or not source or source == "0"):
+            return "请在群里由本人发起申请。"
+        resolved = self.item_requests.resolve(
+            scope, source, event.get_message_str(), mode, word, suggestion, count, unit
+        )
+        if isinstance(resolved, str):
+            return resolved
+        try:
+            result = await asyncio.to_thread(
+                process_approval, bot, group, sender, source, False, "", "", resolved
+            )
+            if result.startswith("【模拟申请 #"):
+                # 直接发送原始回执，避免模型改写导致引用比对失败。
+                await event.send(event.plain_result(result))
+                return "已直接发送模拟申请回执。不要重复回执、编号或声称已发放。"
+            return result
+        except Exception as exc:
+            logger.error(f"模拟申请异常：{type(exc).__name__}")
+            return "提交结果未确认，请核对群内回执，勿重复申请。"
+
+    @filter.regex(r"^(?:approval(?:\s|$)|允许一次$|拒绝$)")
     async def yuuri_approval(self, event: AstrMessageEvent):
         """群内单次模拟审批；只信任 AstrBot 事件中的身份及引用来源。"""
         text = event.get_message_str().strip()

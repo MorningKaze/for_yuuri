@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.1。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.2。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -23,8 +23,8 @@
 | `/mc find 游戏名` | 跨服查人 | 在四个服的样本中查找游戏名。 |
 | `/mc me`、`/mc where` | 我的账号 | 查看全局绑定、跨服查自己。 |
 | `/mcbind init`、`add`、`del` | 管理员 | 初始化、绑定或解绑正版游戏名。 |
-| `/申请 7 钻石` | 模拟申请 | 已绑定玩家在群内申请 1–64 个物品。 |
-| `/审批` | 单次审批 | AstrBot 管理员初始化、查单或作出决定。 |
+| @机器人申请物品 | 模拟申请 | 模型理解代称，按原版物品库核对并追问。 |
+| `/approval` | 管理员 | 初始化、查询及单次审批。 |
 | `/testdb` | 数据库测试 | 测试 SQL Server 连接并列出 `serverTable` 中的服务器。 |
 | `/helloworld` | 示例指令 | AstrBot 插件模板保留的示例指令。 |
 
@@ -118,13 +118,15 @@ resources/templates/mc_server_status.html
 
 启用支持工具调用的对话模型和 yuuri_mc_status 后，可问「蜜蜂服现在有多少人在线？」。支持 BEE（蜜蜂服、蜂服、蜜蜂空岛）、neh、ssibalnh、susy。仅查询响应状态和人数，不判断玩家身份。 启用 yuuri_mc_players 后可问「蜜蜂服有谁」「我在哪个服」。Ping 样本不一定完整，没找到不代表离线。
 
-### 群内模拟审批
+### 群内模拟审批与物品识别
 
-管理员先执行 `!审批 init` 创建独立审批表。已绑定玩家在群内发送 `!申请 7 钻石`，或 @机器人说「奖励我7个钻石」。仅识别固定句式，物品名称不校验注册表。
+管理员首次使用执行 `!approval init`，已有审批表无需重复初始化。在当前人格启用 `yuuri_item_request` 和支持工具调用的模型。玩家先绑定游戏名，再 @机器人说「给我一组小黑珍珠」。只有申请意图明确时才应调用工具，普通聊天不应建单。
 
-管理员在同群引用机器人的完整申请回执，回复「允许一次」或「拒绝」。若引用未触发，试着同时 @机器人，或发送 `!审批 允许 编号`、`!审批 拒绝 编号`。用 `!审批 查 编号` 查询结果。编号取回执中 # 后的 12 位字符。前缀按实际配置替换。
+「给我一组橡木」需要先确认原木、六面树皮的橡木或木板。原玩家在同群 5 分钟内再次 @机器人回答「砍树那个」。待选状态按机器人、群、发送者隔离，重载后清空。按物品默认堆叠数换算，每单最多 64 个；不支持模组物品及自定义组件，未接入实际发放。
 
-5 分钟有效，只能决定一次。仅模拟，允许本人申请并自行审批以供测试，不授予权限、不发放物品。
+以机器人直接发出的带编号回执为准。管理员在同群 5 分钟内引用完整回执回复「允许一次」或「拒绝」。也可用 `!approval approve 编号`、`!approval reject 编号` 和 `!approval show 编号`，只决定一次，允许本人自测。指令前缀按实际配置替换。
+
+数据：Java 1.21.1 的 [注册表](https://github.com/misode/mcmeta/tree/1.21.1-registries/item)、[组件](https://github.com/misode/mcmeta/tree/1.21.1-summary/item_components)及该版本游戏语言数据。按 ID 存储中文名、英文名、区分重名的标签和堆叠上限。空气与实验性收纳袋不接单。
 
 ## 项目结构
 
@@ -141,6 +143,7 @@ ForYuuri/
 │  ├─ mcmod_search.py              # MC百科搜索
 │  ├─ meow.py                      # 猫猫图
 │  ├─ osu.py                       # osu! 查询与绑定
+│  ├─ item_requests.py             # 原版候选与待确认状态
 │  ├─ approval.py                  # 模拟审批
 │  ├─ mc_players.py                # 玩家查询与全局绑定
 │  └─ server_list.py               # Minecraft 服务器状态查询
@@ -148,6 +151,7 @@ ForYuuri/
 │  ├─ __init__.py
 │  └─ sql_ops.py                   # SQL Server 数据库操作
 └─ resources/
+   ├─ items/                       # 版本化原版索引
    └─ templates/
       ├─ osu_recent.html           # osu! recent 图片模板
       └─ mc_server_status.html     # Minecraft 服务器状态图片模板
