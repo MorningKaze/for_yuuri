@@ -2,11 +2,13 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.0.3。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.0.4。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
 ## 功能列表
+
+启用支持工具调用的对话模型和 yuuri_mc_status 后，可问「蜜蜂服现在有多少人在线？」。支持 BEE（蜜蜂服、蜂服、蜜蜂空岛）、neh、ssibalnh、susy。仅查询响应状态和人数，不判断玩家身份。
 
 | 指令 | 功能 | 说明 |
 | --- | --- | --- |

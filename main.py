@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 from astrbot.api.event import filter, AstrMessageEvent
@@ -10,7 +11,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.0.3")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.0.4")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -143,6 +144,34 @@ class MyPlugin(Star):
             Comp.Image.fromURL(cat_pic_url),
         ]
         yield event.chain_result(chain)
+
+    @filter.llm_tool(name="yuuri_mc_status")
+    async def yuuri_mc_status(self, event: AstrMessageEvent, server: str) -> str:
+        """只读查询指定 Minecraft 服是否响应、在线人数和容量。未指定服务器时先询问，不猜测玩家身份。
+
+        Args:
+            server(string): 服务器名，如 BEE、蜜蜂服、neh、ssibalnh 或 susy。
+        """
+        aliases = {
+            "bee": "BEE", "蜜蜂服": "BEE", "蜂服": "BEE", "蜜蜂空岛": "BEE",
+            "neh": "neh", "ssibalnh": "ssibalnh", "susy": "susy",
+        }
+        name = aliases.get("".join(server.lower().split())) if isinstance(server, str) else None
+        if not name:
+            return "尤莉要查哪一个服呢？可以选 BEE、neh、ssibalnh 或 susy。"
+
+        def lookup():
+            with SqlOps() as sql:
+                address = sql.get_ip(name)
+            if not address or address == "null":
+                return f"未取得 {name} 的登记地址，请核对服务器配置或数据库。"
+            status = query_server_status(address)
+            return f"{name} 已响应，在线人数：{status['online']}/{status['max']}。不提供玩家名单。"
+
+        try:
+            return await asyncio.to_thread(lookup)
+        except Exception:
+            return f"尤莉暂时无法确认 {name} 的状态，不一定是停服了哦。"
 
     @filter.command("list")
     async def list_server(self, event: AstrMessageEvent):
