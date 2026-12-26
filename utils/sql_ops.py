@@ -389,3 +389,59 @@ class SqlOps:
         )
         self.conn.commit()
         return row is not None
+
+    # 模拟申请和最终决策保存在同一行，过期由数据库 UTC 时间判定。
+    def init_approvals(self):
+        self._execute("""
+            IF OBJECT_ID(N'dbo.yuuriApproval', N'U') IS NULL
+            CREATE TABLE dbo.yuuriApproval (
+                ticket CHAR(12) NOT NULL PRIMARY KEY,
+                bot VARCHAR(32) NOT NULL,
+                group_id VARCHAR(32) NOT NULL,
+                requester VARCHAR(32) NOT NULL,
+                source_id VARCHAR(64) NOT NULL,
+                player VARCHAR(16) NOT NULL,
+                item NVARCHAR(64) NOT NULL,
+                quantity INT NOT NULL CHECK (quantity BETWEEN 1 AND 64),
+                created DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                outcome VARCHAR(12) NULL CHECK (outcome IN ('simulated','rejected')),
+                reviewer VARCHAR(32) NULL,
+                reviewed DATETIME2 NULL,
+                UNIQUE (bot, group_id, source_id, requester)
+            )
+        """)
+
+    def approvals_ready(self):
+        return self._fetchone("SELECT OBJECT_ID(N'dbo.yuuriApproval', N'U')")[0] is not None
+
+    def submit_approval(self, ticket, bot, group, requester, source, player, item, quantity):
+        try:
+            self._execute("""
+                INSERT INTO dbo.yuuriApproval
+                (ticket, bot, group_id, requester, source_id, player, item, quantity)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, ticket, bot, group, requester, source, player, item, quantity)
+        except pyodbc.IntegrityError:
+            return False
+        return True
+
+    def approval(self, bot, group, ticket):
+        return self._fetchone("""
+            SELECT ticket, requester, player, item, quantity,
+                   CASE WHEN outcome IS NOT NULL THEN outcome
+                        WHEN DATEADD(MINUTE, 5, created) <= SYSUTCDATETIME() THEN 'expired'
+                        ELSE 'pending' END AS current_state
+            FROM dbo.yuuriApproval
+            WHERE bot = ? AND group_id = ? AND ticket = ?
+        """, bot, group, ticket)
+
+    def decide_approval(self, bot, group, ticket, reviewer, outcome):
+        row = self._fetchone("""
+            UPDATE dbo.yuuriApproval
+            SET outcome = ?, reviewer = ?, reviewed = SYSUTCDATETIME()
+            OUTPUT INSERTED.ticket
+            WHERE bot = ? AND group_id = ? AND ticket = ?
+              AND outcome IS NULL AND DATEADD(MINUTE, 5, created) > SYSUTCDATETIME()
+        """, outcome, reviewer, bot, group, ticket)
+        self.conn.commit()
+        return row is not None

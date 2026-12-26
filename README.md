@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.0。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.1。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -23,6 +23,8 @@
 | `/mc find 游戏名` | 跨服查人 | 在四个服的样本中查找游戏名。 |
 | `/mc me`、`/mc where` | 我的账号 | 查看全局绑定、跨服查自己。 |
 | `/mcbind init`、`add`、`del` | 管理员 | 初始化、绑定或解绑正版游戏名。 |
+| `/申请 7 钻石` | 模拟申请 | 已绑定玩家在群内申请 1–64 个物品。 |
+| `/审批` | 单次审批 | AstrBot 管理员初始化、查单或作出决定。 |
 | `/testdb` | 数据库测试 | 测试 SQL Server 连接并列出 `serverTable` 中的服务器。 |
 | `/helloworld` | 示例指令 | AstrBot 插件模板保留的示例指令。 |
 
@@ -116,6 +118,14 @@ resources/templates/mc_server_status.html
 
 启用支持工具调用的对话模型和 yuuri_mc_status 后，可问「蜜蜂服现在有多少人在线？」。支持 BEE（蜜蜂服、蜂服、蜜蜂空岛）、neh、ssibalnh、susy。仅查询响应状态和人数，不判断玩家身份。 启用 yuuri_mc_players 后可问「蜜蜂服有谁」「我在哪个服」。Ping 样本不一定完整，没找到不代表离线。
 
+### 群内模拟审批
+
+管理员先执行 `!审批 init` 创建独立审批表。已绑定玩家在群内发送 `!申请 7 钻石`，或 @机器人说「奖励我7个钻石」。仅识别固定句式，物品名称不校验注册表。
+
+管理员在同群引用机器人的完整申请回执，回复「允许一次」或「拒绝」。若引用未触发，试着同时 @机器人，或发送 `!审批 允许 编号`、`!审批 拒绝 编号`。用 `!审批 查 编号` 查询结果。编号取回执中 # 后的 12 位字符。前缀按实际配置替换。
+
+5 分钟有效，只能决定一次。仅模拟，允许本人申请并自行审批以供测试，不授予权限、不发放物品。
+
 ## 项目结构
 
 ```text
@@ -131,6 +141,7 @@ ForYuuri/
 │  ├─ mcmod_search.py              # MC百科搜索
 │  ├─ meow.py                      # 猫猫图
 │  ├─ osu.py                       # osu! 查询与绑定
+│  ├─ approval.py                  # 模拟审批
 │  ├─ mc_players.py                # 玩家查询与全局绑定
 │  └─ server_list.py               # Minecraft 服务器状态查询
 ├─ utils/
@@ -207,6 +218,10 @@ trust_server_certificate: true
 | `name` | `VARCHAR(32)` | 服务器名，主键 |
 | `ip` | `VARCHAR(400)` | 服务器地址，例如 `example.com:25565` |
 | `rcon_port` | `VARCHAR(32)` | 历史字段，目前 `/list` 不再使用 RCON |
+
+### `dbo.yuuriApproval`
+
+按机器人和群隔离，记录申请编号、申请人、消息编号、游戏名、物品、数量、决定、审批人和 UTC 时间。到期状态按查询时间计算。
 
 ### `dbo.yuuriMcAccount`
 

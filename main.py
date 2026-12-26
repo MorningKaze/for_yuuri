@@ -7,12 +7,13 @@ from astrbot.api import AstrBotConfig, logger
 import astrbot.api.message_components as Comp
 from .commands.mcmod_search import search_mcmod
 from .commands.mc_players import HELP, manage_binding, query_players, resolve_server
+from .commands.approval import process as process_approval
 from .commands.meow import configure_cat_api, get_cat_pic_url
 from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_command
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.0")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.1")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -169,6 +170,36 @@ class MyPlugin(Star):
             return await asyncio.to_thread(lookup)
         except Exception:
             return f"尤莉暂时无法确认 {name} 的状态，不一定是停服了哦。"
+
+    @filter.regex(r"^(?:审批(?:\s|$)|申请(?:\s|[0-9]|$)|(?:给我|奖励我)\s*[0-9]|允许一次$|拒绝$)")
+    async def yuuri_approval(self, event: AstrMessageEvent):
+        """群内单次模拟审批；只信任 AstrBot 事件中的身份及引用来源。"""
+        text = event.get_message_str().strip()
+        replies = [p for p in event.get_messages() if isinstance(p, Comp.Reply)]
+        decision = text in ("允许一次", "拒绝")
+        if not event.is_at_or_wake_command and not (decision and replies):
+            return
+        bot = str(event.get_self_id())
+        sender = str(event.get_sender_id())
+        group = "" if event.is_private_chat() else str(event.get_group_id() or "")
+        if not bot.isdigit() or not sender.isdigit() or (group and not group.isdigit()):
+            return
+        quote = ""
+        if decision and len(replies) == 1 and str(replies[0].sender_id) == bot:
+            quote = (replies[0].message_str or replies[0].text or "").strip()
+        if decision and not quote.startswith("【模拟申请 #") and not event.is_at_or_wake_command:
+            return
+        event.should_call_llm(False)
+        try:
+            result = await asyncio.to_thread(
+                process_approval, bot, group, sender,
+                str(getattr(event.message_obj, "message_id", "")),
+                event.is_admin(), text, quote,
+            )
+        except Exception as exc:
+            logger.error(f"模拟审批异常：{type(exc).__name__}")
+            result = "审批结果未确认，请管理员核对数据库或按编号查询。"
+        yield event.plain_result(result)
 
     @filter.command("mc")
     async def mc_players(self, event: AstrMessageEvent):
