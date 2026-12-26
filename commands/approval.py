@@ -17,7 +17,7 @@ def receipt(ticket, player, item, quantity):
             "5 分钟内请管理员引用本条回复「允许一次」或「拒绝」。仅模拟，不发放物品。")
 
 
-def process(bot, group, sender, source, admin, text, quote, request=None):
+def process(bot, group, sender, source, admin, text, quote, request=None, *, rcon=None):
     args = text.split()
     quoted = text in ("允许一次", "拒绝", "确认发放")
     if not request and not admin:
@@ -29,7 +29,7 @@ def process(bot, group, sender, source, admin, text, quote, request=None):
         return "模拟和实单审批表已就绪，不会自动启用发放。"
     if not group or group == "0":
         return "请在申请所在群操作。"
-    cfg = delivery.config()
+    cfg = delivery.config(rcon)
     if text == "approval check":
         return delivery.check(cfg, bot, group, sender)
     if quoted and quote.startswith("【真实发放】#"):

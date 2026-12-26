@@ -1,6 +1,4 @@
 """单服、仅本机回环。模型与聊天消息均不能指定 RCON 端点或命令。"""
-import json
-import os
 import re
 import secrets
 from uuid import UUID
@@ -17,14 +15,41 @@ RESULTS = {
 }
 
 
-def config():
-    raw = os.getenv("YUURI_RCON_CONFIG")
-    return json.loads(raw) if raw else {}
+def config(settings):
+    """只使用本插件面板配置；不允许通过配置改写端点、物品或数量上限。"""
+    raw = settings if isinstance(settings, dict) else {}
+
+    def field(key):
+        value = raw.get(key)
+        return value.strip() if isinstance(value, str) else ""
+
+    def qq(key):
+        value = field(key)
+        return value if re.fullmatch(r"[1-9][0-9]{4,19}", value) else ""
+
+    password = raw.get("password")
+    admin, requester = qq("admin"), qq("player_qq")
+    name, uid = field("player_name"), field("player_uuid")
+    players = {}
+    if requester and re.fullmatch(r"[A-Za-z0-9_]{1,16}", name):
+        try:
+            parsed = UUID(uid)
+            if parsed.version == 4:
+                players[requester] = {name: str(parsed)}
+        except ValueError:
+            pass
+    return {
+        "server": "BEE", "port": 25575, "items": {"cobblestone": 1},
+        "bot": qq("bot"), "group": qq("group"), "admins": [admin] if admin else [],
+        "players": players,
+        "password": password if isinstance(password, str) and password.strip() else "",
+        "enabled": raw.get("enabled") is True,
+    }
 
 
 def enabled(cfg, bot, group):
-    return (cfg.get("enabled") is True and cfg.get("bot") == bot
-            and cfg.get("group") == group and group.isdigit() and group != "0")
+    return bool(cfg["enabled"] and cfg["password"] and cfg["players"] and cfg["admins"]
+                and bot and group and cfg["bot"] == bot and cfg["group"] == group)
 
 
 def target(cfg, requester, player, item, qty):
@@ -67,11 +92,11 @@ def submit(cfg, bot, group, sender, source, item, qty):
         return receipt(sql.delivery(ticket, bot, group))
 
 
-def execute(row, sql):
+def execute(row, sql, cfg):
     issued = False
     try:
         from rcon.source import Client
-        with Client("127.0.0.1", row.port, passwd=os.environ["YUURI_RCON_PASSWORD"], timeout=5) as client:
+        with Client("127.0.0.1", row.port, passwd=cfg["password"], timeout=5) as client:
             players = client.run("list", "uuids")
             expected = rf"(?<!\w){re.escape(row.player)}\s*\({re.escape(row.player_uuid)}\)"
             if not re.search(expected, players, re.I) or sql.mc_player(row.requester) != row.player:
@@ -110,21 +135,24 @@ def review(cfg, bot, group, sender, action, ticket, quote):
             return "目标服或玩家身份已变更，未发放。"
         if not sql.claim_delivery(row, sender, "running"):
             return "申请已处理或过期。"
-        result = execute(row, sql)
+        result = execute(row, sql, cfg)
         sql.finish_delivery(ticket, result)
         return f"{summary}：{RESULTS[result]}。"
 
 
 def check(cfg, bot, group, sender):
     admins = cfg.get("admins", [])
-    if not enabled(cfg, bot, group) or not isinstance(admins, list) or sender not in admins:
-        return "该机器人、群或管理员未启用实单。"
+    if not bot or not group or cfg["bot"] != bot or cfg["group"] != group or sender not in admins:
+        return "请核对插件配置中的机器人、授权群和管理员。"
+    if not cfg["password"]:
+        return "请在受保护的插件配置中填写 RCON 密码，不要发到聊天中。"
     try:
         from rcon.source import Client
-        with Client("127.0.0.1", cfg["port"], passwd=os.environ["YUURI_RCON_PASSWORD"], timeout=5) as client:
+        with Client("127.0.0.1", cfg["port"], passwd=cfg["password"], timeout=5) as client:
             response = client.run("list", "uuids")
-        if response and ("players online" in response or "players online:" in response):
-            return "RCON 在线列表响应正常，未执行发放。"
+        if response and "players online" in response:
+            state = "开启" if enabled(cfg, bot, group) else "关闭"
+            return f"BEE RCON 只读查询成功，实单{state}，未执行发放。"
         return "回包格式未识别，请核对服务端版本与日志。"
     except ImportError:
         return "请在 AstrBot 环境安装 rcon 依赖。"

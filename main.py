@@ -16,7 +16,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.8")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.9")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -255,7 +255,8 @@ class MyPlugin(Star):
                 result = resolved
             else:
                 result = await asyncio.to_thread(
-                    process_approval, bot, group, sender, source, False, "", "", resolved
+                    process_approval, bot, group, sender, source, False, "", "", resolved,
+                    rcon=self.config.get("rcon", {}),
                 )
         except Exception as exc:
             logger.error(f"模拟申请异常：{type(exc).__name__}")
@@ -285,7 +286,7 @@ class MyPlugin(Star):
             result = await asyncio.to_thread(
                 process_approval, bot, group, sender,
                 str(getattr(event.message_obj, "message_id", "")),
-                event.is_admin(), text, quote,
+                event.is_admin(), text, quote, rcon=self.config.get("rcon", {}),
             )
         except Exception as exc:
             logger.error(f"审批异常：{type(exc).__name__}")

@@ -77,5 +77,53 @@
         "default": true
       }
     }
+  },
+  "rcon": {
+    "description": "BEE RCON（仅本机 127.0.0.1:25575，首测仅限 1 个圆石）",
+    "type": "object",
+    "items": {
+      "enabled": {
+        "description": "允许真实发放（保持关闭也可只读检查）",
+        "type": "bool",
+        "default": false
+      },
+      "bot": {
+        "description": "机器人 QQ",
+        "type": "string",
+        "default": ""
+      },
+      "group": {
+        "description": "授权群号",
+        "type": "string",
+        "default": ""
+      },
+      "admin": {
+        "description": "授权管理员 QQ（同时须是 AstrBot 管理员）",
+        "type": "string",
+        "default": ""
+      },
+      "player_qq": {
+        "description": "测试玩家 QQ",
+        "type": "string",
+        "default": ""
+      },
+      "player_name": {
+        "description": "正版游戏名（与绑定一致）",
+        "type": "string",
+        "default": ""
+      },
+      "player_uuid": {
+        "description": "正版 UUID",
+        "type": "string",
+        "default": ""
+      },
+      "password": {
+        "description": "RCON 密码（仅在受保护的本机管理面板填写）",
+        "type": "string",
+        "default": "",
+        "hint": "请勿截图、导出或分享插件配置。此字段可能明文保存在本机。",
+        "obvious_hint": true
+      }
+    }
   }
 }

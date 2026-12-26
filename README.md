@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.8。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.9。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -130,17 +130,12 @@ resources/templates/mc_server_status.html
 
 数据：Java 1.21.1 的 [注册表](https://github.com/misode/mcmeta/tree/1.21.1-registries/item)、[组件](https://github.com/misode/mcmeta/tree/1.21.1-summary/item_components)及该版本游戏语言数据。按 ID 存储中文名、英文名、区分重名的标签和堆叠上限。空气与实验性收纳袋不接单。
 
-### 单服 RCON 实单（默认关闭）
+### BEE RCON 配置（真实发放默认关闭）
 
-只有管理员能启用。第一版要求 AstrBot 与正版 Java 服同机，固定 127.0.0.1；群聊、模型及 serverTable 不能指定目标。不开公网端口，用主机防火墙阻止其他机器连接 RCON。RCON 是明文高权限接口，使用独立强密码。先备份、核对版本、确认停机窗口，由总控配置服务端 enable-rcon、rcon.port 和 rcon.password 并按需重启。
-
-1. 仅实单需要在 AstrBot 的 Python 环境安装 `rcon==2.4.9`。管理员执行 `!approval init`，创建模拟表及独立实单表，不迁移旧单。
-2. 为 AstrBot 进程设置 `YUURI_RCON_PASSWORD`（由主机安全配置注入，不写 Git 或聊天）和 `YUURI_RCON_CONFIG`。后者是 JSON，以下为停用模板，替换为真实配置并确认后才设 enabled 为 true。用游戏服可信记录核对正版 UUID 与绑定关系；所有 ID 用字符串，端口和上限用数字。一次只配置一个服，服务器名仅为显示标签，必须确认与实际端口对应。修改配置后重启 AstrBot 进程。
-```json
-{"enabled":false,"bot":"BOT_QQ","group":"GROUP_ID","admins":["ADMIN_QQ"],"server":"SERVER","port":25575,"players":{"PLAYER_QQ":{"PLAYER_NAME":"ONLINE_UUID"}},"items":{"cobblestone":1}}
-```
-3. 授权管理员在指定群执行 `!approval check`，只验证连接和 list uuids 响应。首次只开放圆石 1 个；玩家上线、预留背包后申请。实单回执显示服务器、玩家、注册 ID 及数量。仅 AstrBot 管理员且在 admins 中可在同群引用原回执回复「确认发放」或「拒绝」。旧模拟单、允许一次、按编号 approve 均不发物品。
-4. 用 `!approval show R编号` 查看结果。执行前独占领单、核对在线名与 UUID；非预期回包或超时禁止自动重试，人工查日志和背包。give 可能使物品掉落。关闭开关并重启可停用新发放，不能撤销已执行的游戏操作。回退时保留 dbo.yuuriDelivery 审计表。
+1. 仅在受保护的 AstrBot 管理界面打开插件 → ForYuuri → 配置 → BEE RCON。保持 enabled 关闭。填写机器人 QQ、授权群号、管理员 QQ、测试玩家 QQ、正版游戏名和已核对的 UUID；密码由用户在本机面板填写。配置可能明文落盘，限制配置及备份的访问，不截图、不提交仓库。不修改启动脚本或环境变量。
+2. 本版固定连接同机 127.0.0.1:25575，固定 BEE，仅允许 cobblestone × 1。回环连接不等于服务端只监听回环；须由总控另行确认防火墙对 IPv4、IPv6 外部入站的限制。依赖 rcon==2.4.9 应装在 AstrBot 使用的解释器中。
+3. 保持开关关闭，授权群中由兼具 AstrBot 管理员与配置授权的账号执行 `!approval check`。只调用 list uuids，不需要建表，不输出玩家名单或凭据。正常返回只代表进程内连接可用，不代表真实发放已验收。
+4. 真实发放仍须单独确认。启用前备份并由管理员执行 `!approval init`。旧模拟单不转实单。实单仅接受管理员引用原回执「确认发放」或「拒绝」，`!approval show R编号` 可查结果。异常或超时不自动重发。关闭开关并让配置生效可停用新实单，不撤销已执行操作；保留 dbo.yuuriDelivery 审计表。
 
 ## 项目结构
 
