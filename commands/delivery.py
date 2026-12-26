@@ -7,6 +7,7 @@ from uuid import UUID
 from astrbot.api import logger
 
 from .item_requests import CATALOG
+from .approval_replies import RequestMessage
 from ..utils.sql_ops import SqlOps
 
 RESULTS = {
@@ -56,7 +57,7 @@ def config(settings):
         except ValueError:
             pass
     return {
-        "server": "BEE", "port": 25575, "items": {"cobblestone": 1},
+        "server": "BEE", "port": 25575,
         "bot": qq("bot"), "group": qq("group"), "admins": [admin] if admin else [],
         "players": players, "identity_errors": identity_errors,
         "password": password if isinstance(password, str) and password.strip() else "",
@@ -69,35 +70,50 @@ def enabled(cfg, bot, group):
                 and bot and group and cfg["bot"] == bot and cfg["group"] == group)
 
 
-def target(cfg, requester, player, item, qty):
-    server, port = cfg["server"], cfg["port"]
-    if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,32}", server) or type(port) is not int or not 1 <= port <= 65535:
-        raise ValueError("invalid target")
-    if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", player):
-        raise ValueError("invalid player")
-    uid = UUID(cfg["players"][requester][player])
+# 只从随插件发布的原版目录选择普通物品，不接受聊天中的组件或命令。
+EXCLUDED = {
+    "air", "bundle", "barrier", "structure_void", "structure_block", "jigsaw",
+    "debug_stick", "command_block", "chain_command_block", "repeating_command_block",
+    "command_block_minecart", "light", "bedrock", "end_portal_frame", "spawner",
+    "trial_spawner", "vault", "knowledge_book", "written_book", "tipped_arrow",
+    "potion", "splash_potion", "lingering_potion", "filled_map", "enchanted_book",
+    "suspicious_stew", "goat_horn", "reinforced_deepslate", "budding_amethyst",
+}
+
+
+def ordinary(item):
+    return (item in CATALOG and item not in EXCLUDED and not item.endswith("_spawn_egg")
+            and re.fullmatch(r"[a-z0-9_]+", item))
+
+
+def online_uuid(cfg, player):
+    from rcon.source import Client
+    with Client("127.0.0.1", cfg["port"], passwd=cfg["password"], timeout=5) as client:
+        players = client.run("list", "uuids")
+    matches = re.findall(
+        rf"(?<!\w){re.escape(player)}\s*\(([0-9a-f-]{{36}})\)", players, re.I | re.ASCII
+    )
+    if len(matches) != 1:
+        raise ValueError("offline")
+    return str(UUID(matches[0]))
+
+
+def target(cfg, requester, player, item, qty, saved_uuid=None):
+    if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", player) or not ordinary(item) or not 1 <= qty <= 64:
+        raise ValueError("invalid request")
+    pinned = cfg["players"].get(requester)
+    if pinned and player not in pinned:
+        raise ValueError("binding changed")
+    uid = UUID(pinned[player] if pinned else (saved_uuid or online_uuid(cfg, player)))
     if uid.version != 4:
         raise ValueError("online UUID required")
-    limit = cfg["items"][item]
-    if (not re.fullmatch(r"[a-z0-9_]+", item) or item not in CATALOG or item in ("air", "bundle")
-            or type(limit) is not int or not 1 <= qty <= limit <= 64):
-        raise ValueError("invalid item")
-    return server, port, str(uid)
-
-
-def label(row):
-    return (f"#{row.ticket} {row.server_name} · {row.player} · "
-            f"{CATALOG[row.item_id][2]} (minecraft:{row.item_id}) × {row.quantity}")
-
-
-def old_receipt(row):
-    return f"【真实发放】{label(row)}\n5 分钟内仅授权管理员引用回复「确认发放」或「拒绝」。"
+    return cfg["server"], cfg["port"], str(uid)
 
 
 def receipt(row):
-    name = CATALOG[row.item_id][2]
-    return (f"【真实发放】#{row.ticket} {row.player} 想在 {row.server_name} 领 {row.quantity} 个{name}。\n"
-            "5 分钟内引用回复「确认发放」或「拒绝」就好。")
+    item = CATALOG[row.item_id][2]
+    return (f"{row.player} 想在 {row.server_name} 领 {row.quantity} 个{item}，"
+            "管理员，这次给他吗？")
 
 
 def status_text(row, state):
@@ -109,14 +125,19 @@ def submit(cfg, bot, group, sender, source, item, qty):
         player = sql.mc_player(sender) if sql.mc_accounts_ready() else None
         if not player:
             return "请先联系管理员绑定正版游戏名。"
+        if not ordinary(item):
+            return "这个物品暂时还发不了，换个普通原版物品试试？"
         try:
             server, port, uid = target(cfg, sender, player, item, qty)
         except (KeyError, ValueError, TypeError, AttributeError):
-            return "现在只给测试玩家发 1 个圆石。"
+            return f"没在 BEE 找到 {player} 的在线身份，进服后再叫我吧。"
+        except Exception as exc:
+            logger.warning(f"BEE 在线查询失败：{type(exc).__name__}")
+            return "我这会儿没查到 BEE 的在线名单，稍后再试试吧。"
         ticket = "R" + secrets.token_hex(6).upper()
         if not sql.create_delivery(ticket, bot, group, sender, source, player, uid, server, port, item, qty):
             return "这条申请已经收到了。"
-        return receipt(sql.delivery(ticket, bot, group))
+        return RequestMessage(ticket, receipt(sql.delivery(ticket, bot, group)))
 
 
 def delivery_result(reply, row):
@@ -169,30 +190,31 @@ def execute(row, sql, cfg):
 
 def review(cfg, bot, group, sender, action, ticket, quote):
     if not re.fullmatch(r"R[A-F0-9]{12}", ticket):
-        return "实单编号无效。"
+        return "没找到这条申请。"
     with SqlOps() as sql:
         row = sql.delivery(ticket, bot, group)
         if not row:
             return "本群无此实单。"
         if action == "show" or row.status_name != "pending":
             return status_text(row, row.status_name)
-        if quote not in (receipt(row), old_receipt(row)) or action not in ("确认发放", "拒绝"):
-            return "实单只能引用完整原始回执回复「确认发放」或「拒绝」。"
+        if quote != receipt(row) or action not in ("确认发放", "拒绝"):
+            return "请引用我刚才问管理员的那条消息。"
         admins = cfg.get("admins", [])
         if not enabled(cfg, bot, group) or not isinstance(admins, list) or sender not in admins:
-            return "当前群或管理员未获实单授权。"
+            return "这次得请负责 BEE 的管理员点头。"
         if action == "拒绝":
-            return "已拒绝。" if sql.claim_delivery(row, sender, "rejected") else "已处理或过期。"
+            return f"好，这次就不给 {row.player} 发啦。" if sql.claim_delivery(row, sender, "rejected") else "已处理或过期。"
         try:
-            current = target(cfg, row.requester, row.player, row.item_id, row.quantity)
+            current = target(cfg, row.requester, row.player, row.item_id, row.quantity, row.player_uuid)
         except (KeyError, TypeError, ValueError, AttributeError):
             return "授权已变更，未发放。"
         if current != (row.server_name, row.port, row.player_uuid):
             return "目标服或玩家身份已变更，未发放。"
         if not sql.claim_delivery(row, sender, "running"):
-            return "申请已处理或过期。"
+            return "这条申请已经结束啦。"
         result = execute(row, sql, cfg)
         sql.finish_delivery(ticket, result)
+        logger.info(f"BEE 申请 {ticket} 处理结果：{result}")
         if result == "accepted":
             return f"{row.player}，{row.quantity} 个{CATALOG[row.item_id][2]}发好啦。"
         return status_text(row, result)

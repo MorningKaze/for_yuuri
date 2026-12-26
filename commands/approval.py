@@ -4,6 +4,7 @@ import secrets
 
 from ..utils.sql_ops import SqlOps
 from . import delivery
+from .approval_replies import RequestMessage
 from .item_requests import CATALOG
 
 TICKET = re.compile(r"[A-F0-9]{12}")
@@ -12,16 +13,15 @@ STATES = {"pending": "待审批", "expired": "已过期", "rejected": "已拒绝
 HELP = "管理员：!approval init、!approval show 编号、!approval approve 编号、!approval reject 编号。"
 
 
-def receipt(ticket, player, item, quantity):
-    return (f"【模拟申请 #{ticket}】{player} 申请 {item} × {quantity}\n"
-            "5 分钟内请管理员引用本条回复「允许一次」或「拒绝」。仅模拟，不发放物品。")
+def receipt(player, item, quantity):
+    return f"{player} 想要 {quantity} 个{item}，管理员同意吗？这次只演练，不会真的发哦。"
 
 
-def process(bot, group, sender, source, admin, text, quote, request=None, *, rcon=None):
+def process(bot, group, sender, source, admin, text, linked, request=None, *, rcon=None):
     args = text.split()
-    quoted = text in ("允许一次", "拒绝", "确认发放")
+    quoted = isinstance(linked, RequestMessage)
     if not request and not admin:
-        return "只有 AstrBot 管理员能审批。" if quoted or text.startswith("approval") else HELP
+        return "这次得让管理员来决定哦。" if quoted or text.startswith("approval") else HELP
     if text == "approval init":
         with SqlOps() as sql:
             sql.init_approvals()
@@ -32,10 +32,9 @@ def process(bot, group, sender, source, admin, text, quote, request=None, *, rco
     cfg = delivery.config(rcon)
     if text == "approval check":
         return delivery.check(cfg, bot, group, sender)
-    if quoted and quote.startswith("【真实发放】#"):
-        return delivery.review(cfg, bot, group, sender, text, quote.split("#", 1)[1].split()[0], quote)
-    if text == "确认发放":
-        return "只能引用本群真实发放原回执，不可用模拟单。"
+    if quoted and linked.ticket.startswith("R"):
+        action = "确认发放" if text == "允许一次" else "拒绝"
+        return delivery.review(cfg, bot, group, sender, action, linked.ticket, linked.text)
     if len(args) == 3 and args[:2] == ["approval", "show"] and args[2].lstrip("#").upper().startswith("R"):
         return delivery.review(cfg, bot, group, sender, "show", args[2].lstrip("#").upper(), "")
     if request:
@@ -48,10 +47,7 @@ def process(bot, group, sender, source, admin, text, quote, request=None, *, rco
         if delivery.enabled(cfg, bot, group):
             return delivery.submit(cfg, bot, group, sender, source, key, quantity)
     elif quoted:
-        match = re.match(r"^(?:【模拟申请 )?#([A-F0-9]{12})(?:】| )", quote)
-        if not match:
-            return "请引用机器人的原始回执或待审批状态，或使用 !approval approve 编号 / !approval reject 编号。"
-        ticket = match[1]
+        ticket = linked.ticket
         action = "approve" if text == "允许一次" else "reject"
     elif len(args) == 3 and args[0] == "approval" and args[1] in ("show", "approve", "reject"):
         action, ticket = args[1], args[2].lstrip("#").upper()
@@ -70,17 +66,14 @@ def process(bot, group, sender, source, admin, text, quote, request=None, *, rco
             ticket = secrets.token_hex(6).upper()
             if not sql.submit_approval(ticket, bot, group, sender, source, player, item, int(quantity)):
                 return "未新增申请，请检查是否重复提交。"
-            return receipt(ticket, player, item, int(quantity))
+            return RequestMessage(ticket, receipt(player, item, int(quantity)))
 
         row = sql.approval(bot, group, ticket)
         if not row:
             return "本群没有这条申请。"
-        summary = f"#{ticket} {row.player} · {row.item} × {row.quantity}"
-        if quoted and quote not in (
-            receipt(ticket, row.player, row.item, row.quantity),
-            f"{summary}：{STATES['pending']}。",
-        ):
-            return "引用内容与原申请不符，未审批。"
+        summary = f"{row.player} 想要的 {row.quantity} 个{row.item}"
+        if quoted and linked.text != receipt(row.player, row.item, row.quantity):
+            return "我没对上这次申请，请重新问我吧。"
         if action == "show" or row.current_state != "pending":
             return f"{summary}：{STATES[row.current_state]}。"
         outcome = "simulated" if action == "approve" else "rejected"

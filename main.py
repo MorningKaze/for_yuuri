@@ -10,18 +10,20 @@ from .commands.mcmod_search import search_mcmod
 from .commands.mc_players import HELP, manage_binding, query_players, resolve_server
 from .commands.item_intent import parse_intent
 from .commands.item_requests import ItemRequests, Pending
+from .commands.approval_replies import ReplyIndex, RequestMessage
 from .commands.approval import process as process_approval
 from .commands.meow import configure_cat_api, get_cat_pic_url
 from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_command
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.11")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.12")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.item_provider_context = context
         self.item_requests = ItemRequests()
+        self.approval_replies = ReplyIndex()
         self.config = config
         self._apply_config()
 
@@ -261,36 +263,53 @@ class MyPlugin(Star):
         except Exception as exc:
             logger.error(f"模拟申请异常：{type(exc).__name__}")
             result = "这次没拿到申请回执，我记下错误了。"
+        if isinstance(result, RequestMessage):
+            logger.info(f"物品申请 {result.ticket} 已创建")
+            sent = await event.bot.send_group_msg(
+                group_id=int(group), message=[{"type": "text", "data": {"text": result.text}}]
+            )
+            if isinstance(sent, dict) and sent.get("message_id"):
+                self.approval_replies.remember(bot, group, sent["message_id"], result)
+            else:
+                logger.warning(f"申请 {result.ticket} 未收到 QQ 消息 ID")
+                await event.send(event.plain_result("这条消息我没能关联上，麻烦重新申请一下。"))
+            return
         await event.send(event.plain_result(result))
 
-    @filter.regex(r"^(?:approval(?:\s|$)|允许一次$|确认发放$|拒绝$)")
+    @filter.regex(r"^(?:approval(?:\s|$)|(?:允许一次|确认发放|给[他她]吧|发吧|同意|批准|拒绝|不给|先不给|算了吧)[。！!~～]?$)")
     async def yuuri_approval(self, event: AstrMessageEvent):
-        """群内单次模拟审批；只信任 AstrBot 事件中的身份及引用来源。"""
+        """管理员引用机器人发出的申请，按消息 ID 定位，不按正文猜测。"""
         text = event.get_message_str().strip()
-        replies = [p for p in event.get_messages() if isinstance(p, Comp.Reply)]
-        decision = text in ("允许一次", "确认发放", "拒绝")
-        if not event.is_at_or_wake_command and not (decision and replies):
-            return
-        bot = str(event.get_self_id())
-        sender = str(event.get_sender_id())
-        group = "" if event.is_private_chat() else str(event.get_group_id() or "")
+        bot, group, sender = self._item_scope(event)
+        if event.is_private_chat():
+            group = ""
         if not bot.isdigit() or not sender.isdigit() or (group and not group.isdigit()):
             return
-        quote = ""
-        if decision and len(replies) == 1 and str(replies[0].sender_id) == bot:
-            quote = (replies[0].message_str or replies[0].text or "").strip()
-        if decision and not quote.startswith(("【模拟申请 #", "【真实发放】#", "#")) and not event.is_at_or_wake_command:
+        linked = None
+        if not text.startswith("approval"):
+            replies = [p for p in event.get_messages() if isinstance(p, Comp.Reply)]
+            if len(replies) != 1 or not group:
+                return
+            linked = self.approval_replies.lookup(bot, group, replies[0])
+            if linked is None:
+                if str(replies[0].sender_id) == bot and text in ("允许一次", "确认发放"):
+                    event.should_call_llm(False)
+                    yield event.plain_result("我没找到这条申请，可能已经过了五分钟。")
+                return
+            answer = text.rstrip("。！!~～")
+            text = "拒绝" if answer in ("拒绝", "不给", "先不给", "算了吧") else "允许一次"
+        elif not event.is_at_or_wake_command:
             return
         event.should_call_llm(False)
         try:
             result = await asyncio.to_thread(
                 process_approval, bot, group, sender,
                 str(getattr(event.message_obj, "message_id", "")),
-                event.is_admin(), text, quote, rcon=self.config.get("rcon", {}),
+                event.is_admin(), text, linked, rcon=self.config.get("rcon", {}),
             )
         except Exception as exc:
             logger.error(f"审批异常：{type(exc).__name__}")
-            result = "这次没拿到结果，先查一下申请进度吧。"
+            result = "我没收到服务器的答复，先看看游戏里有没有吧。"
         yield event.plain_result(result)
 
     @filter.command("mc")

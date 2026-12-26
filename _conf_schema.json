@@ -79,7 +79,7 @@
     }
   },
   "rcon": {
-    "description": "BEE RCON（仅本机 127.0.0.1:25575，首测仅限 1 个圆石）",
+    "description": "BEE RCON（仅本机 127.0.0.1:25575，普通原版物品，每次最多 64 个）",
     "type": "object",
     "items": {
       "enabled": {
@@ -103,7 +103,7 @@
         "default": ""
       },
       "player_qq": {
-        "description": "测试玩家 QQ",
+        "description": "原有固定玩家 QQ（其他玩家沿用管理员绑定）",
         "type": "string",
         "default": ""
       },
