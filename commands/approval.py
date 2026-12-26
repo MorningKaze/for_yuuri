@@ -1,8 +1,10 @@
-"""模拟物品申请：只读绑定、写审批记录，不接入游戏执行接口。"""
+"""默认模拟；受限实单由独立表和独立确认语句处理。"""
 import re
 import secrets
 
 from ..utils.sql_ops import SqlOps
+from . import delivery
+from .item_requests import CATALOG
 
 TICKET = re.compile(r"[A-F0-9]{12}")
 STATES = {"pending": "待审批", "expired": "已过期", "rejected": "已拒绝",
@@ -17,21 +19,34 @@ def receipt(ticket, player, item, quantity):
 
 def process(bot, group, sender, source, admin, text, quote, request=None):
     args = text.split()
-    quoted = text in ("允许一次", "拒绝")
+    quoted = text in ("允许一次", "拒绝", "确认发放")
     if not request and not admin:
         return "只有 AstrBot 管理员能审批。" if quoted or text.startswith("approval") else HELP
     if text == "approval init":
         with SqlOps() as sql:
             sql.init_approvals()
-        return "模拟审批表已就绪。"
+            sql.init_delivery()
+        return "模拟和实单审批表已就绪，不会自动启用发放。"
     if not group or group == "0":
         return "请在申请所在群操作。"
+    cfg = delivery.config()
+    if text == "approval check":
+        return delivery.check(cfg, bot, group, sender)
+    if quoted and quote.startswith("【真实发放】#"):
+        return delivery.review(cfg, bot, group, sender, text, quote.split("#", 1)[1].split()[0], quote)
+    if text == "确认发放":
+        return "只能引用本群真实发放原回执，不可用模拟单。"
+    if len(args) == 3 and args[:2] == ["approval", "show"] and args[2].lstrip("#").upper().startswith("R"):
+        return delivery.review(cfg, bot, group, sender, "show", args[2].lstrip("#").upper(), "")
     if request:
-        item, quantity = request
+        key, quantity = request
+        item = CATALOG[key][2]
         if not 1 <= int(quantity) <= 64 or item.isdigit() or item == "个":
             return "请填写 1–64 的数量及物品名称。"
         if not source or source in ("None", "0"):
             return "未取得原消息编号，未创建申请。"
+        if delivery.enabled(cfg, bot, group):
+            return delivery.submit(cfg, bot, group, sender, source, key, quantity)
     elif quoted:
         match = re.match(r"^(?:【模拟申请 )?#([A-F0-9]{12})(?:】| )", quote)
         if not match:

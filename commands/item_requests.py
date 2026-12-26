@@ -57,7 +57,7 @@ class Pending:
         else:
             label = CATALOG[self.selected][2]
             if not self.count:
-                question = f"{label}要多少呀？告诉我具体几个或几组就好。"
+                question = f"{label}要多少呀？直接说数字就好。"
             else:
                 question = f"{label}是要 {self.count} 个还是 {self.count} 组？"
         return question
@@ -171,13 +171,15 @@ class ItemRequests:
                 choices = ()
         if selected in ("air", "bundle"):
             return "空气或实验性收纳袋不在当前模拟范围。"
-        if not selected or not quantity or not measure:
+        if quantity and not measure:
+            measure = "item"
+        if not selected or not quantity:
             draft = Pending(choices, selected, quantity, measure, source,
                             monotonic() + 300)
             self.waiting[scope] = draft
             return draft
         total = quantity * (CATALOG[selected][3] if measure == "stack" else 1)
         if total > 64:
-            return f"换算后是 {total} 个，超过单次模拟上限 64，未建单。"
+            return f"换算后是 {total} 个，超过单次申请上限 64，未建单。"
         self.waiting.pop(scope, None)
-        return CATALOG[selected][2], total
+        return selected, total

@@ -16,7 +16,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.6")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.7")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -255,12 +255,12 @@ class MyPlugin(Star):
             result = "申请状态未确认，请检查回执，勿重复提交。"
         await event.send(event.plain_result(result))
 
-    @filter.regex(r"^(?:approval(?:\s|$)|允许一次$|拒绝$)")
+    @filter.regex(r"^(?:approval(?:\s|$)|允许一次$|确认发放$|拒绝$)")
     async def yuuri_approval(self, event: AstrMessageEvent):
         """群内单次模拟审批；只信任 AstrBot 事件中的身份及引用来源。"""
         text = event.get_message_str().strip()
         replies = [p for p in event.get_messages() if isinstance(p, Comp.Reply)]
-        decision = text in ("允许一次", "拒绝")
+        decision = text in ("允许一次", "确认发放", "拒绝")
         if not event.is_at_or_wake_command and not (decision and replies):
             return
         bot = str(event.get_self_id())
@@ -271,7 +271,7 @@ class MyPlugin(Star):
         quote = ""
         if decision and len(replies) == 1 and str(replies[0].sender_id) == bot:
             quote = (replies[0].message_str or replies[0].text or "").strip()
-        if decision and not quote.startswith(("【模拟申请 #", "#")) and not event.is_at_or_wake_command:
+        if decision and not quote.startswith(("【模拟申请 #", "【真实发放】#", "#")) and not event.is_at_or_wake_command:
             return
         event.should_call_llm(False)
         try:
@@ -281,8 +281,8 @@ class MyPlugin(Star):
                 event.is_admin(), text, quote,
             )
         except Exception as exc:
-            logger.error(f"模拟审批异常：{type(exc).__name__}")
-            result = "审批结果未确认，请管理员核对数据库或按编号查询。"
+            logger.error(f"审批异常：{type(exc).__name__}")
+            result = "审批结果未确认，请核对游戏日志和审批状态，不要重复操作。"
         yield event.plain_result(result)
 
     @filter.command("mc")

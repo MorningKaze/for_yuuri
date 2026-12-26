@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.6。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.7。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -23,7 +23,7 @@
 | `/mc find 游戏名` | 跨服查人 | 在四个服的样本中查找游戏名。 |
 | `/mc me`、`/mc where` | 我的账号 | 查看全局绑定、跨服查自己。 |
 | `/mcbind init`、`add`、`del` | 管理员 | 初始化、绑定或解绑正版游戏名。 |
-| @机器人申请物品 | 模拟申请 | 模型理解代称，按原版物品库核对并追问。 |
+| @机器人申请物品 | 物品申请 | 模型理解代称，按原版物品库核对并追问。 |
 | `/approval` | 管理员 | 初始化、查询及单次审批。 |
 | `/testdb` | 数据库测试 | 测试 SQL Server 连接并列出 `serverTable` 中的服务器。 |
 | `/helloworld` | 示例指令 | AstrBot 插件模板保留的示例指令。 |
@@ -124,11 +124,23 @@ resources/templates/mc_server_status.html
 
 物品理解规则随插件一起更新，无需在 AstrBot 另装 Skill。比如「给我几个瓶子装水」应识别为玻璃瓶并追问数量；即使候选全错，也可以说「都不是，是玻璃瓶」纠正，已有数量保留。
 
-「给我一组橡木」需要先确认原木、六面树皮的橡木或木板。仅本人明确索要才可新建申请，旁人解释不算申请；物品、数量或单位不明确时先保存个人草稿，每轮回答可只补一项。例如「给我来几个做附魔台用的钻石」→ 追问数量 →「来10个」；给出配方不等于指定数量。原玩家在同群 5 分钟内引用机器人向自己发出的最新追问或再次 @机器人回答「砍树那个」。通过 QQ 消息 ID 核对引用；如适配器没返回消息编号，请直接 @ 机器人补充。草稿按机器人、群、发送者隔离，重载后清空。按物品默认堆叠数换算，每单最多 64 个；不支持模组物品及自定义组件，未接入实际发放。
+「给我一组橡木」需要先确认原木、六面树皮的橡木或木板。仅本人明确索要才可新建申请，旁人解释不算申请；物品、数量或单位不明确时先保存个人草稿，每轮回答可只补一项。例如「给我来几个做附魔台用的钻石」→ 追问数量 →「来10个」；给出配方不等于指定数量。原玩家在同群 5 分钟内引用机器人向自己发出的最新追问或再次 @机器人回答「砍树那个」。通过 QQ 消息 ID 核对引用；如适配器没返回消息编号，请直接 @ 机器人补充。草稿按机器人、群、发送者隔离，重载后清空。按物品默认堆叠数换算，每单最多 64 个；不支持模组物品及自定义组件，默认只模拟，裸数字按个计算。
 
 以机器人直接发出的带编号回执为准。管理员在同群 5 分钟内引用完整回执回复「允许一次」或「拒绝」。也可用 `!approval approve 编号`、`!approval reject 编号` 和 `!approval show 编号`，只决定一次，允许本人自测。指令前缀按实际配置替换。
 
 数据：Java 1.21.1 的 [注册表](https://github.com/misode/mcmeta/tree/1.21.1-registries/item)、[组件](https://github.com/misode/mcmeta/tree/1.21.1-summary/item_components)及该版本游戏语言数据。按 ID 存储中文名、英文名、区分重名的标签和堆叠上限。空气与实验性收纳袋不接单。
+
+### 单服 RCON 实单（默认关闭）
+
+只有管理员能启用。第一版要求 AstrBot 与正版 Java 服同机，固定 127.0.0.1；群聊、模型及 serverTable 不能指定目标。不开公网端口，用主机防火墙阻止其他机器连接 RCON。RCON 是明文高权限接口，使用独立强密码。先备份、核对版本、确认停机窗口，由总控配置服务端 enable-rcon、rcon.port 和 rcon.password 并按需重启。
+
+1. 仅实单需要在 AstrBot 的 Python 环境安装 `rcon==2.4.9`。管理员执行 `!approval init`，创建模拟表及独立实单表，不迁移旧单。
+2. 为 AstrBot 进程设置 `YUURI_RCON_PASSWORD`（由主机安全配置注入，不写 Git 或聊天）和 `YUURI_RCON_CONFIG`。后者是 JSON，以下为停用模板，替换为真实配置并确认后才设 enabled 为 true。用游戏服可信记录核对正版 UUID 与绑定关系；所有 ID 用字符串，端口和上限用数字。一次只配置一个服，服务器名仅为显示标签，必须确认与实际端口对应。修改配置后重启 AstrBot 进程。
+```json
+{"enabled":false,"bot":"BOT_QQ","group":"GROUP_ID","admins":["ADMIN_QQ"],"server":"SERVER","port":25575,"players":{"PLAYER_QQ":{"PLAYER_NAME":"ONLINE_UUID"}},"items":{"cobblestone":1}}
+```
+3. 授权管理员在指定群执行 `!approval check`，只验证连接和 list uuids 响应。首次只开放圆石 1 个；玩家上线、预留背包后申请。实单回执显示服务器、玩家、注册 ID 及数量。仅 AstrBot 管理员且在 admins 中可在同群引用原回执回复「确认发放」或「拒绝」。旧模拟单、允许一次、按编号 approve 均不发物品。
+4. 用 `!approval show R编号` 查看结果。执行前独占领单、核对在线名与 UUID；非预期回包或超时禁止自动重试，人工查日志和背包。give 可能使物品掉落。关闭开关并重启可停用新发放，不能撤销已执行的游戏操作。回退时保留 dbo.yuuriDelivery 审计表。
 
 ## 项目结构
 
@@ -148,7 +160,8 @@ ForYuuri/
 │  ├─ osu.py                       # osu! 查询与绑定
 │  ├─ item_intent.py               # 结构化意图解析
 │  ├─ item_requests.py             # 原版候选与待确认状态
-│  ├─ approval.py                  # 模拟审批
+│  ├─ delivery.py                  # 可选单服 RCON 发放
+│  ├─ approval.py                  # 审批分流
 │  ├─ mc_players.py                # 玩家查询与全局绑定
 │  └─ server_list.py               # Minecraft 服务器状态查询
 ├─ utils/

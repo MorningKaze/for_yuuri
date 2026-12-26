@@ -445,3 +445,59 @@ class SqlOps:
         """, outcome, reviewer, bot, group, ticket)
         self.conn.commit()
         return row is not None
+
+    # 实单不复用模拟表，避免旧单在启用 RCON 后被执行。
+    def init_delivery(self):
+        self._execute("""
+            IF OBJECT_ID(N'dbo.yuuriDelivery', N'U') IS NULL
+            CREATE TABLE dbo.yuuriDelivery (
+                ticket CHAR(13) PRIMARY KEY,
+                bot VARCHAR(32) NOT NULL, group_id VARCHAR(32) NOT NULL,
+                requester VARCHAR(32) NOT NULL, source_id VARCHAR(64) NOT NULL,
+                player VARCHAR(16) NOT NULL, player_uuid CHAR(36) NOT NULL,
+                server_name VARCHAR(32) NOT NULL, port INT NOT NULL,
+                item_id VARCHAR(96) NOT NULL,
+                quantity INT NOT NULL CHECK (quantity BETWEEN 1 AND 64),
+                created DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                state VARCHAR(16) NOT NULL DEFAULT 'pending',
+                reviewer VARCHAR(32), reviewed DATETIME2, finished DATETIME2,
+                UNIQUE(bot, group_id, requester, source_id)
+            )
+        """)
+
+    def create_delivery(self, ticket, bot, group, sender, source, player, uuid, server, port, item, qty):
+        try:
+            self._execute("""
+                INSERT INTO dbo.yuuriDelivery
+                (ticket,bot,group_id,requester,source_id,player,player_uuid,server_name,port,item_id,quantity)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            """, ticket, bot, group, sender, source, player, uuid, server, port, item, qty)
+        except pyodbc.IntegrityError:
+            return False
+        return True
+
+    def delivery(self, ticket, bot, group):
+        return self._fetchone("""
+            SELECT *, CASE WHEN state='pending' AND DATEADD(MINUTE,5,created)<=SYSUTCDATETIME()
+                THEN 'expired' ELSE state END AS status_name
+            FROM dbo.yuuriDelivery WHERE ticket=? AND bot=? AND group_id=?
+        """, ticket, bot, group)
+
+    def claim_delivery(self, row, reviewer, state):
+        claimed = self._fetchone("""
+            UPDATE dbo.yuuriDelivery SET state=?, reviewer=?, reviewed=SYSUTCDATETIME()
+            OUTPUT INSERTED.ticket
+            WHERE ticket=? AND bot=? AND group_id=? AND state='pending'
+              AND DATEADD(MINUTE,5,created)>SYSUTCDATETIME()
+              AND player=? AND player_uuid=? AND item_id=? AND quantity=?
+              AND server_name=? AND port=? AND requester=?
+        """, state, reviewer, row.ticket, row.bot, row.group_id, row.player, row.player_uuid,
+            row.item_id, row.quantity, row.server_name, row.port, row.requester)
+        self.conn.commit()
+        return bool(claimed)
+
+    def finish_delivery(self, ticket, state):
+        self._execute("""
+            UPDATE dbo.yuuriDelivery SET state=?, finished=SYSUTCDATETIME()
+            WHERE ticket=? AND state='running'
+        """, state, ticket)
