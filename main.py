@@ -16,7 +16,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.5")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.6")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -230,7 +230,8 @@ class MyPlugin(Star):
         try:
             resolved = self.item_requests.resolve(
                 scope, source, body, mode, word, intent.get("suggestion") or "",
-                intent.get("count", 0), intent.get("unit") or "unknown", reply_id, amount
+                intent.get("count", 0), intent.get("unit") or "unknown", reply_id, amount,
+                basis=intent.get("basis"), alternatives=intent.get("alternatives"),
             )
             if isinstance(resolved, Pending):
                 # 先保存草稿，后发追问；直接取得 OneBot 消息 ID，不在正文暴露标识。

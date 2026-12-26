@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.5。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.6。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -122,6 +122,8 @@ resources/templates/mc_server_status.html
 
 管理员首次使用执行 `!approval init`，已有审批表无需重复初始化。使用当前会话的聊天模型，不再需要启用 yuuri_item_request 工具。仅在 OneBot 群聊（aiocqhttp）启用。玩家先绑定游戏名，再 @机器人说「给我一组小黑珍珠」。进入模型回复流程的群内唤醒消息会先单独解析本人正文及草稿；普通对话还会继续原模型调用，因此会增加请求量和等待时间。
 
+物品理解规则随插件一起更新，无需在 AstrBot 另装 Skill。比如「给我几个瓶子装水」应识别为玻璃瓶并追问数量；即使候选全错，也可以说「都不是，是玻璃瓶」纠正，已有数量保留。
+
 「给我一组橡木」需要先确认原木、六面树皮的橡木或木板。仅本人明确索要才可新建申请，旁人解释不算申请；物品、数量或单位不明确时先保存个人草稿，每轮回答可只补一项。例如「给我来几个做附魔台用的钻石」→ 追问数量 →「来10个」；给出配方不等于指定数量。原玩家在同群 5 分钟内引用机器人向自己发出的最新追问或再次 @机器人回答「砍树那个」。通过 QQ 消息 ID 核对引用；如适配器没返回消息编号，请直接 @ 机器人补充。草稿按机器人、群、发送者隔离，重载后清空。按物品默认堆叠数换算，每单最多 64 个；不支持模组物品及自定义组件，未接入实际发放。
 
 以机器人直接发出的带编号回执为准。管理员在同群 5 分钟内引用完整回执回复「允许一次」或「拒绝」。也可用 `!approval approve 编号`、`!approval reject 编号` 和 `!approval show 编号`，只决定一次，允许本人自测。指令前缀按实际配置替换。
@@ -138,6 +140,7 @@ ForYuuri/
 ├─ LICENSE
 ├─ logo.png
 ├─ _conf_schema.json               # AstrBot 可视化配置 Schema
+├─ skills/minecraft-items/         # 模型理解物品用途与纠正的规则
 ├─ commands/                       # 指令业务逻辑
 │  ├─ __init__.py
 │  ├─ mcmod_search.py              # MC百科搜索

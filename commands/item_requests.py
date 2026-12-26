@@ -30,19 +30,6 @@ for key, (name, english, label, _) in CATALOG.items():
         INDEX.setdefault(normalize(word), set()).add(key)
 
 
-def candidates(word):
-    word = normalize(word)
-    if not word:
-        return ()
-    if word in ALIASES:
-        return ALIASES[word]
-    if word in INDEX:
-        return tuple(sorted(INDEX[word]))
-    if len(word) < 2:
-        return ()
-    return tuple(sorted({key for text, ids in INDEX.items() if word in text for key in ids}))
-
-
 @dataclass
 class Pending:
     choices: tuple
@@ -66,7 +53,7 @@ class Pending:
             elif labels:
                 question = f"你要哪一种：{labels}？"
             else:
-                question = "你想要哪种原版物品？"
+                question = "能再描述一下用途，或者告诉我具体的原版物品名吗？"
         else:
             label = CATALOG[self.selected][2]
             if not self.count:
@@ -86,7 +73,8 @@ class ItemRequests:
             del self.waiting[key]
         return self.waiting.get(scope)
 
-    def resolve(self, scope, source, text, mode, word, suggestion, count, unit, quote, amount):
+    def resolve(self, scope, source, text, mode, word, suggestion, count, unit, quote, amount,
+                basis="unknown", alternatives=None):
         """模型解释本轮增量；只合并当前真实发送者的未过期草稿。"""
         old = self.active(scope)
         if not all(isinstance(v, str) for v in (mode, word, suggestion, unit, amount)):
@@ -144,28 +132,43 @@ class ItemRequests:
             proposed = normalize(suggestion)
             if proposed not in CATALOG:
                 proposed = ""
-            options = candidates(raw)
-            if choices and not selected:
-                # “第二种”“砍树掉的”“对”等由模型解释，但不能越过原候选集。
-                hits = [k for k in choices if k in options]
-                if len(hits) == 1:
-                    selected = hits[0]
-                elif proposed in choices and (not hits or proposed in hits):
+            supplied = alternatives if isinstance(alternatives, list) else []
+            valid = tuple(dict.fromkeys(
+                normalize(k) for k in supplied[:4]
+                if isinstance(k, str) and normalize(k) in CATALOG
+            ))
+            exact = tuple(sorted(INDEX.get(raw, ())))
+            aliases = ALIASES.get(raw, ())
+            # 优先处理原玩家明确纠正。旧候选只是上下文，不是允许的全部物品。
+            if len(exact) == 1 and (basis == "correct" or (len(aliases) < 2 and basis not in ("purpose", "ambiguous"))):
+                selected = exact[0]
+            elif basis == "purpose" and proposed:
+                selected = proposed
+            elif basis == "select" and choices:
+                matches = [k for k in choices if k in (aliases or exact)]
+                if len(matches) == 1:
+                    selected = matches[0]
+                elif proposed in choices:
                     selected = proposed
                 else:
-                    return "请从本人原有候选中确认，或重新发起申请：" + old.describe()
-            elif not selected or proposed != selected:
-                exact = raw in ALIASES or raw in INDEX
-                selected = ""
-                if exact and len(options) == 1 and raw != "水":
-                    selected = options[0]
-                    choices = ()
-                elif 0 < len(options) <= 8:
-                    choices = options
-                elif proposed:
-                    choices = (proposed,)
-                else:
-                    choices = ()
+                    return old
+            elif basis == "ambiguous" and valid:
+                selected, choices = "", valid
+            elif len(exact) == 1 and not aliases:
+                selected = exact[0]
+            elif len(aliases) == 1 and raw != "水":
+                selected = aliases[0]
+            elif aliases:
+                selected, choices = "", aliases
+            elif len(exact) > 1 and proposed in exact:
+                selected, choices = "", (proposed,)
+            elif proposed:
+                # 模型仅猜测到的 ID，先让玩家确认；不再用名称子串强制筛选。
+                selected, choices = "", (proposed,)
+            else:
+                selected, choices = "", valid
+            if selected:
+                choices = ()
         if selected in ("air", "bundle"):
             return "空气或实验性收纳袋不在当前模拟范围。"
         if not selected or not quantity or not measure:
