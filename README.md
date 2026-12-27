@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.16。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.17。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -36,6 +36,8 @@
 ## 功能说明
 
 ### Minecraft 运维
+
+AstrBot 控制台按服名记录实际 RCON 命令和返回结果，游戏规则修改、回读分行显示。名单仅记人数，群内不显示调试信息。
 
 管理员可直接问游戏规则或修改开关、整数，例如“蜜蜂服玩家睡眠百分比调成 0%”。缺值时 90 秒内再次 @机器人补充。只接入 BEE 时可省略服名；多服请点名，未接入的服不会转到 BEE。可选接入同机 neh、ssibalnh、susy：在插件面板为各服填写独立 RCON 端口与密码，共用原授权。重启与物品发放仍仅 BEE，游戏规则按 Java 1.21.1，旧版以实际支持为准。
 

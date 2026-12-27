@@ -1,5 +1,7 @@
 """单服、仅本机回环。模型与聊天消息均不能指定 RCON 端点或命令。"""
 import re
+
+from .rcon_log import run_logged
 from collections.abc import Mapping
 import secrets
 from uuid import UUID
@@ -89,7 +91,7 @@ def ordinary(item):
 def online_uuid(cfg, player):
     from rcon.source import Client
     with Client("127.0.0.1", cfg["port"], passwd=cfg["password"], timeout=5) as client:
-        players = client.run("list", "uuids")
+        players = run_logged(client, cfg["server"], "list", "uuids")
     matches = re.findall(
         rf"(?<!\w){re.escape(player)}\s*\(([0-9a-f-]{{36}})\)", players, re.I | re.ASCII
     )
@@ -168,14 +170,14 @@ def execute(row, sql, cfg):
     try:
         from rcon.source import Client
         with Client("127.0.0.1", row.port, passwd=cfg["password"], timeout=5) as client:
-            players = client.run("list", "uuids")
+            players = run_logged(client, cfg["server"], "list", "uuids")
             expected = rf"(?<!\w)({re.escape(row.player)})\s*\({re.escape(row.player_uuid)}\)"
             match = re.search(expected, players, re.I | re.ASCII)
             if not match or sql.mc_player(row.requester) != row.player:
                 return "offline"
             # 仅使用与配置 UUID 成对匹配的在线名，保留服务器返回的大小写。
             issued = True
-            reply = client.run("give", match[1], "minecraft:" + row.item_id, str(row.quantity))
+            reply = run_logged(client, cfg["server"], "give", match[1], "minecraft:" + row.item_id, str(row.quantity))
             state = delivery_result(reply, row)
             if state != "accepted":
                 logger.warning(f"BEE 发放 {row.ticket}：{state}，回包长度 {len(reply or '')}")
@@ -239,7 +241,7 @@ def check(cfg, bot, group, sender):
     try:
         from rcon.source import Client
         with Client("127.0.0.1", cfg["port"], passwd=cfg["password"], timeout=5) as client:
-            response = client.run("list", "uuids")
+            response = run_logged(client, cfg["server"], "list", "uuids")
         if response and "players online" in response:
             state = "开启" if enabled(cfg, bot, group) else "关闭"
             return f"BEE RCON 只读查询成功，实单{state}，未执行发放。"

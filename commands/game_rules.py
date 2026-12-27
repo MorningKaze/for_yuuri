@@ -1,6 +1,8 @@
 """Java 1.21.1 游戏规则目录，模型和执行器共用。"""
 import re
 
+from .rcon_log import run_logged
+
 RULES = {
     "announceAdvancements": "进度公告",
     "blockExplosionDropDecay": "方块爆炸掉落衰减",
@@ -62,7 +64,7 @@ LIMITS = {
 }
 
 
-def handle(client, data):
+def handle(client, data, server):
     key = data.get("rule")
     if not isinstance(key, str) or key not in RULES:
         return "你想查或改哪条游戏规则？"
@@ -75,9 +77,9 @@ def handle(client, data):
                 return f"{label}要调到多少？可以填 0 到 {LIMITS[key]} 的整数。"
         elif type(value) is not bool:
             return f"{label}要开启还是关闭？"
-        client.run("gamerule", key, str(value).lower())
+        run_logged(client, server, "gamerule", key, str(value).lower())
     # 不凭写指令的回显判断成功，重新查询实际值。
-    raw = re.sub("§.", "", client.run("gamerule", key) or "").strip()
+    raw = re.sub("§.", "", run_logged(client, server, "gamerule", key) or "").strip()
     match = re.search(r"(?<!\w)(true|false|-?\d+)\s*[。.]?$", raw, re.I)
     if not match or key.lower() not in raw.lower():
         return f"没查到{label}，这个服可能不支持这条规则。"

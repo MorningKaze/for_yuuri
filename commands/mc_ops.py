@@ -1,5 +1,7 @@
 """BEE 运维：模型只选动作，命令和启动入口固定。"""
 import re
+
+from .rcon_log import run_logged
 import subprocess
 import threading
 import time
@@ -102,14 +104,14 @@ def restart(cfg, client):
     ) as helper:
         if helper.stdout.readline().strip() != b"READY":
             return "没找到蜜蜂服的启动入口，服务器还在运行。"
-        if result("save-all flush", "ok", client.run("save-all", "flush")) != "ok":
+        if result("save-all flush", "ok", run_logged(client, cfg["server"], "save-all", "flush")) != "ok":
             return "没确认存档保存成功，先不重启。"
-        client.run("say", "Restarting in 10 seconds")
+        run_logged(client, cfg["server"], "say", "Restarting in 10 seconds")
         time.sleep(10)
         helper.stdin.write(b"WAIT\n")
         helper.stdin.flush()
         try:
-            client.run("stop")
+            run_logged(client, cfg["server"], "stop")
         except (EOFError, OSError):
             pass
         if helper.wait(timeout=135) != 0:
@@ -118,7 +120,7 @@ def restart(cfg, client):
         time.sleep(4)
         try:
             with connect(cfg) as fresh:
-                if fresh.run("list"):
+                if run_logged(fresh, cfg["server"], "list"):
                     return "蜜蜂服重启好了，可以进服啦。"
         except Exception:
             continue
@@ -176,11 +178,11 @@ def run(cfg, scope, source, data, body):
         with connect(cfg) as client:
             if rule:
                 from .game_rules import handle
-                reply = handle(client, data)
+                reply = handle(client, data, name)
             elif command == "restart":
                 reply = restart(cfg, client)
             else:
-                reply = result(command, message, client.run(*command.split()))
+                reply = result(command, message, run_logged(client, cfg["server"], *command.split()))
         logger.info(f"{name} 运维 source={source} result={reply if command != 'list' else 'list'}")
         reply = reply.replace("蜜蜂服", label)
         return reply if label in reply else f"{label}：{reply}"
