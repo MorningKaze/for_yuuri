@@ -137,5 +137,44 @@
         "obvious_hint": true
       }
     }
+  },
+  "ops_servers": {
+    "type": "object",
+    "description": "其他服务器运维（可选，共用原授权群和管理员）",
+    "items": {
+      "neh_port": {
+        "type": "int",
+        "description": "neh 本机 RCON 端口（0 不接入）",
+        "default": 0
+      },
+      "neh_password": {
+        "type": "string",
+        "description": "neh RCON 密码（仅在本机面板填写）",
+        "default": "",
+        "obvious_hint": true
+      },
+      "ssibalnh_port": {
+        "type": "int",
+        "description": "ssibalnh 本机 RCON 端口（0 不接入）",
+        "default": 0
+      },
+      "ssibalnh_password": {
+        "type": "string",
+        "description": "ssibalnh RCON 密码（仅在本机面板填写）",
+        "default": "",
+        "obvious_hint": true
+      },
+      "susy_port": {
+        "type": "int",
+        "description": "susy 本机 RCON 端口（0 不接入）",
+        "default": 0
+      },
+      "susy_password": {
+        "type": "string",
+        "description": "susy RCON 密码（仅在本机面板填写）",
+        "default": "",
+        "obvious_hint": true
+      }
+    }
   }
 }

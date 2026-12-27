@@ -125,28 +125,67 @@ def restart(cfg, client):
     return "已经启动了蜜蜂服，但还没等到它响应。"
 
 
+
+def targets(cfg, extra):
+    from .mc_players import SERVERS
+    active = {"BEE": cfg}
+    for name in SERVERS:
+        if name == "BEE":
+            continue
+        port, password = extra.get(name + "_port"), extra.get(name + "_password")
+        if type(port) is int and 0 < port <= 65535 and isinstance(password, str) and password.strip():
+            active[name] = dict(cfg, port=port, password=password, server=name)
+    return active
+
+
+def select_target(active, data, body, prior=None):
+    from .mc_players import ALIASES, resolve_server
+    name = data.get("server")
+    mentions = {server for alias, server in ALIASES.items()
+                if re.search(r"(?<![a-z0-9_])" + re.escape(alias) + r"(?![a-z0-9_])", body.lower())}
+    if name == "" and not mentions and len(active) == 1:
+        return "BEE", ""
+    resolved = resolve_server(name)
+    if not resolved or (mentions != {resolved} and (mentions or prior != resolved)):
+        return None, "要操作哪个服？" + "、".join(active) + " 已接入。"
+    if resolved not in active:
+        return None, f"{resolved} 还没接入运维。"
+    if sum(c["port"] == active[resolved]["port"] for c in active.values()) != 1:
+        return None, "有两个服用了同一个运维端口，先检查一下配置吧。"
+    return resolved, ""
+
 def run(cfg, scope, source, data, body):
     if not allowed(cfg, *scope):
         return "这个操作需要蜜蜂服管理员来做。"
-    task = plan(data, body)
+    name = cfg["server"]
+    label = "蜜蜂服" if name == "BEE" else name
+    rule = data.get("action") in ("rule_get", "rule_set")
+    task = (data["action"], "") if rule else plan(data, body)
+    if name != "BEE" and task and task[0] == "restart":
+        return f"{name} 还没配置重启入口。"
+
     if not task or not isinstance(data.get("action"), str):
         return {"tp": "要传送谁？请把游戏名和三个整数坐标一起告诉我。",
                 "clean": "要清哪个维度的掉落物，还是全部清理？",
-                "difficulty": "想调成哪个难度？"}.get(str(data.get("action")), "想对蜜蜂服做什么？一次说一件就好。")
+                "difficulty": "想调成哪个难度？"}.get(str(data.get("action")), "想对这个服做什么？一次说一件就好。")
     if not LOCK.acquire(False):
         return "我还在处理上一个操作，稍等一下。"
     command, message = task
     try:
-        logger.info(f"BEE 运维 group={scope[1]} admin={scope[2]} source={source} action={command}")
+        logger.info(f"{name} 运维 group={scope[1]} admin={scope[2]} source={source} action={command}")
         with connect(cfg) as client:
-            if command == "restart":
+            if rule:
+                from .game_rules import handle
+                reply = handle(client, data)
+            elif command == "restart":
                 reply = restart(cfg, client)
             else:
                 reply = result(command, message, client.run(*command.split()))
-        logger.info(f"BEE 运维 source={source} result={reply if command != 'list' else 'list'}")
-        return reply
+        logger.info(f"{name} 运维 source={source} result={reply if command != 'list' else 'list'}")
+        reply = reply.replace("蜜蜂服", label)
+        return reply if label in reply else f"{label}：{reply}"
     except Exception as exc:
-        logger.warning(f"BEE 运维 source={source} error={type(exc).__name__}")
-        return "没能确认蜜蜂服的操作结果，先看一下服务器状态吧。"
+        logger.warning(f"{name} 运维 source={source} error={type(exc).__name__}")
+        return f"没能确认{label}的操作结果，先看一下服务器状态吧。"
     finally:
         LOCK.release()

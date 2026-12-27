@@ -34,11 +34,12 @@ class ApprovalReply(filter.CustomFilter):
         ) is not None
 
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.15")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.16")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.item_provider_context = context
+        self.ops_pending = {}
         self.item_requests = ItemRequests()
         _index.entries.clear()
         self.approval_replies = _index
@@ -243,10 +244,14 @@ class MyPlugin(Star):
             if not old or not old.reply_id or old.reply_id != reply_id:
                 return
         cfg = delivery.config(self.config.get("rcon", {}))
+        now = asyncio.get_running_loop().time()
+        expiry, pending = self.ops_pending.pop(scope, (0, None))
+        if now >= expiry:
+            pending = None
         operations = bool(not replies and event.is_admin() and mc_ops.allowed(cfg, *scope))
         try:
             intent = await parse_intent(
-                self.item_provider_context, event.unified_msg_origin, body, old, operations
+                self.item_provider_context, event.unified_msg_origin, body, old, operations, pending
             )
         except Exception as exc:
             logger.warning(f"物品意图解析失败：{type(exc).__name__}")
@@ -260,7 +265,30 @@ class MyPlugin(Star):
             if not operations or not event.is_admin():
                 return
             cfg = delivery.config(self.config.get("rcon", {}))
-            reply = await asyncio.to_thread(mc_ops.run, cfg, scope, source, intent, body)
+            active = mc_ops.targets(cfg, self.config.get("ops_servers") or {})
+            if intent.get("continuation") is True:
+                if not pending or any(intent.get(k) != v for k, v in pending.items()):
+                    await event.send(event.plain_result("再告诉我一次完整的操作吧。"))
+                    return
+            prior = pending.get("server") if pending and intent.get("continuation") is True else None
+            target, reply = mc_ops.select_target(active, intent, body, prior)
+            rule = intent["action"] in ("rule_get", "rule_set")
+            incomplete = rule and (not intent.get("rule") or (
+                intent["action"] == "rule_set" and intent.get("value") is None))
+            if target and incomplete:
+                from .commands.game_rules import RULES, LIMITS
+                key = str(intent.get("rule"))
+                label = RULES.get(key)
+                reply = "你指的是哪条游戏规则？" if not label else (
+                    f"{label}要调到多少？" if key in LIMITS else f"{label}要开启还是关闭？")
+            if rule and (incomplete or (not target and intent.get("server") == "")):
+                saved = {k: intent[k] for k in ("action", "rule", "value") if intent.get(k) is not None}
+                if target:
+                    saved["server"] = target
+                if target or intent.get("server") == "":
+                    self.ops_pending[scope] = (now + 90, saved)
+            if target and not incomplete:
+                reply = await asyncio.to_thread(mc_ops.run, active[target], scope, source, intent, body)
             await event.send(event.plain_result(reply))
             return
         if mode == "chat":
