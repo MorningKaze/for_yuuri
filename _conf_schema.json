@@ -1,4 +1,16 @@
 {
+  "daily_group": {
+    "type": "string",
+    "description": "每日游戏报告 · QQ 群号",
+    "hint": "只填数字群号，保存后重载插件。留空关闭推送。",
+    "default": ""
+  },
+  "daily_platform": {
+    "type": "string",
+    "description": "每日游戏报告 · QQ 机器人实例 ID（可选）",
+    "hint": "只有一个 OneBot 机器人时留空。多个机器人时填写 AstrBot 中的目标平台实例 ID。",
+    "default": ""
+  },
   "osu": {
     "description": "osu! API 配置",
     "type": "object",

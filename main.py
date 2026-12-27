@@ -34,7 +34,7 @@ class ApprovalReply(filter.CustomFilter):
         ) is not None
 
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.13")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.14")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -42,6 +42,7 @@ class MyPlugin(Star):
         self.item_requests = ItemRequests()
         _index.entries.clear()
         self.approval_replies = _index
+        self.report_task = None
         self.config = config
         self._apply_config()
 
@@ -71,6 +72,12 @@ class MyPlugin(Star):
 
     async def initialize(self):
         """可选择实现异步的插件初始化方法，当实例化该插件类之后会自动调用该方法。"""
+
+        from .commands.daily_reports import group_number, watch_reports
+        group = group_number(self.config.get("daily_group"))
+        if group and self.report_task is None:
+            platform = (self.config.get("daily_platform") or "").strip()
+            self.report_task = asyncio.create_task(watch_reports(self.context, group, platform))
 
     # 注册指令的装饰器。指令名为 helloworld。注册成功后，发送 `/helloworld` 就会触发这个指令，并回复 `你好, {user_name}!`
     @filter.command("helloworld")
@@ -526,3 +533,8 @@ class MyPlugin(Star):
 
     async def terminate(self):
         """可选择实现异步的插件销毁方法，当插件被卸载/停用时会调用。"""
+
+        if self.report_task:
+            self.report_task.cancel()
+            await asyncio.gather(self.report_task, return_exceptions=True)
+            self.report_task = None

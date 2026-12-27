@@ -2,9 +2,14 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.13。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.14。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
+
+## 每日游戏报告
+
+在服务器创建 C:\GameReports\inbox，插件配置「每日游戏报告 · QQ 群号」只填数字群号。单个 OneBot 机器人自动识别，多个时另填目标平台实例 ID，保存并重载。留空关闭。先发文字，再以一条 QQ 合并转发展示 MAA 和 AALC 结束窗口。截图随 JSON 保存，窗口不可用时标明缺图。每 5 秒检查一次，发送后移入同级 archive。发送失败稍后重试，平台接收不代表群成员已读。
+本机复用 HomeServer 配置和已加载的 deployer 身份。上传失败保留在 outbox，下次运行自动补发，也可运行 daily.ps1 -Flush。-Check 不上传。
 
 ## 功能列表
 
