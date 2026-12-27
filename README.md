@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.14。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.15。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -34,6 +34,12 @@
 | `/helloworld` | 示例指令 | AstrBot 插件模板保留的示例指令。 |
 
 ## 功能说明
+
+### 蜜蜂服运维
+
+授权管理员在授权群直接 @机器人，用自然语言操作蜜蜂服。支持查在线、难度、游戏时间，调整难度、天气和时间，保存世界、清理掉落物、同维度传送和重启。沿用已启用的 RCON 配置。清理默认覆盖全部维度已加载的掉落物，可指定维度；传送须明确游戏名及三个整数坐标，不检查落点。保存不是备份。
+
+重启依赖 HomeServer 允许执行 commands/bee_restart.ps1、同一个 Java 进程监听 23333 和 25575，且 C:\MC\BEE\start-BEE.bat 能独立启动。先保存并公告，10 秒后正常停服，等旧进程退出再启动。首次请在维护窗口测试，若未恢复，确认旧进程已退出再手动启动。
 
 ### MC百科搜索 `/s`
 

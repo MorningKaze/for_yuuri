@@ -17,7 +17,7 @@ from .commands.osu import configure_osu_api, get_recent_render_data, handle_osu_
 from .commands.server_list import build_server_status_render_data, query_server_status
 from .utils.sql_ops import DatabaseConfig, SqlOps, configure_database
 
-from .commands import delivery
+from .commands import delivery, mc_ops
 from .commands.approval_intent import interpret_reply
 
 
@@ -34,7 +34,7 @@ class ApprovalReply(filter.CustomFilter):
         ) is not None
 
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.14")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.15")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -242,8 +242,12 @@ class MyPlugin(Star):
             reply_id = str(replies[0].id)
             if not old or not old.reply_id or old.reply_id != reply_id:
                 return
+        cfg = delivery.config(self.config.get("rcon", {}))
+        operations = bool(not replies and event.is_admin() and mc_ops.allowed(cfg, *scope))
         try:
-            intent = await parse_intent(self.item_provider_context, event.unified_msg_origin, body, old)
+            intent = await parse_intent(
+                self.item_provider_context, event.unified_msg_origin, body, old, operations
+            )
         except Exception as exc:
             logger.warning(f"物品意图解析失败：{type(exc).__name__}")
             if reply_id:
@@ -251,6 +255,14 @@ class MyPlugin(Star):
                 await event.send(event.plain_result("这次没能解析你的回答，草稿保留，请再试一次。"))
             return
         mode = intent["mode"]
+        if mode == "ops":
+            event.stop_event()
+            if not operations or not event.is_admin():
+                return
+            cfg = delivery.config(self.config.get("rcon", {}))
+            reply = await asyncio.to_thread(mc_ops.run, cfg, scope, source, intent, body)
+            await event.send(event.plain_result(reply))
+            return
         if mode == "chat":
             return
         event.stop_event()
