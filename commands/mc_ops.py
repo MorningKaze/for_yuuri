@@ -162,7 +162,8 @@ def run(cfg, scope, source, data, body):
     name = cfg["server"]
     label = "蜜蜂服" if name == "BEE" else name
     rule = data.get("action") in ("rule_get", "rule_set")
-    task = (data["action"], "") if rule else plan(data, body)
+    operator = data.get("action") in ("op", "deop")
+    task = (data["action"], "") if rule or operator else plan(data, body)
     if name != "BEE" and task and task[0] == "restart":
         return f"{name} 还没配置重启入口。"
 
@@ -176,7 +177,10 @@ def run(cfg, scope, source, data, body):
     try:
         logger.info(f"{name} 运维 group={scope[1]} admin={scope[2]} source={source} action={command}")
         with connect(cfg) as client:
-            if rule:
+            if operator:
+                from .mc_operator import change_operator
+                reply = change_operator(client, name, command, data.get("player"), body)
+            elif rule:
                 from .game_rules import handle
                 reply = handle(client, data, name)
             elif command == "restart":

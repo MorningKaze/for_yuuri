@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.17。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.18。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -36,6 +36,8 @@
 ## 功能说明
 
 ### Minecraft 运维
+
+授权管理员可说“给 Steve 开 OP”或“收回 Steve 的 OP”。授予需玩家在线，撤销可离线。OP 持续有效，直到撤销；只影响所选游戏服。
 
 AstrBot 控制台按服名记录实际 RCON 命令和返回结果，游戏规则修改、回读分行显示。名单仅记人数，群内不显示调试信息。
 
