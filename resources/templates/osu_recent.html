@@ -7,7 +7,7 @@
         html, body {
             margin: 0;
             padding: 0;
-            width: 920px;
+            width: {{ card_width }}px;
             height: {{ card_height }}px;
             overflow: hidden;
             font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
@@ -16,10 +16,10 @@
         }
         .card {
             position: relative;
-            width: 920px;
+            width: 100%;
             height: {{ card_height }}px;
             overflow: hidden;
-            padding: 28px 30px;
+            padding: 22px 24px;
             isolation: isolate;
         }
         .background {
@@ -50,12 +50,16 @@
             z-index: -1;
         }
         .glass {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
             border: 1px solid rgba(255, 255, 255, 0.18);
             border-radius: 24px;
             background: rgba(255, 255, 255, 0.12);
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.38);
             backdrop-filter: blur(14px);
-            padding: 24px;
+            padding: 20px;
         }
         .header {
             display: flex;
@@ -63,8 +67,8 @@
             align-items: flex-start;
         }
         .cover-wrap {
-            width: 246px;
-            height: 112px;
+            width: 210px;
+            height: 104px;
             border-radius: 16px;
             overflow: hidden;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
@@ -79,6 +83,7 @@
             display: block;
         }
         .song { flex: 1; min-width: 0; }
+        .title, .artist { overflow-wrap: anywhere; }
         .title {
             font-size: 28px;
             font-weight: 800;
@@ -103,7 +108,7 @@
             display: flex;
             gap: 8px;
             margin-top: 11px;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
         }
         .pill {
             max-width: 100%;
@@ -118,9 +123,9 @@
         }
         .main {
             display: grid;
-            grid-template-columns: 1fr 190px;
+            grid-template-columns: minmax(0, 1fr) 164px;
             gap: 18px;
-            margin-top: 22px;
+            margin-top: 16px;
         }
         .score-box {
             border-radius: 20px;
@@ -143,7 +148,7 @@
             display: grid;
             grid-template-columns: repeat(2, 1fr);
             gap: 12px;
-            margin-top: 18px;
+            margin-top: 14px;
         }
         .stat {
             border-radius: 16px;
@@ -182,9 +187,9 @@
         }
         .hits {
             display: grid;
-            grid-template-columns: repeat(6, 1fr);
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 10px;
-            margin-top: 18px;
+            margin-top: 14px;
         }
         .hit {
             border-radius: 14px;

@@ -34,7 +34,7 @@ class ApprovalReply(filter.CustomFilter):
         ) is not None
 
 
-@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.18")
+@register("astrbot_plugin_for_yuuri", "mgKze", "一款为可爱的尤莉量身定制的 AstrBot 插件", "1.2.19")
 class MyPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -147,7 +147,7 @@ class MyPlugin(Star):
                         "clip": {
                             "x": 0,
                             "y": 0,
-                            "width": 920,
+                            "width": data["card_width"],
                             "height": data["card_height"],
                         },
                     },
@@ -516,17 +516,8 @@ class MyPlugin(Star):
         return template_path.read_text(encoding="utf-8")
 
     def _prepare_osu_recent_render_data(self, data: dict) -> dict:
-        title = str(data.get("title") or "")
-        subtitle = f"{data.get('artist') or ''} · {data.get('version') or ''}"
-
-        title_lines = 2 if len(title) > 22 else 1
-        subtitle_lines = 2 if len(subtitle) > 34 else 1
-        card_height = 540 + (title_lines - 1) * 32 + (subtitle_lines - 1) * 24
-
-        return {
-            **data,
-            "card_height": min(card_height, 620),
-        }
+        # 适配 800px 截图视口，标题和副标题各预留两行。
+        return {**data, "card_width": 800, "card_height": 568}
 
     def _get_sender_id(self, event: AstrMessageEvent) -> str:
         """兼容不同 AstrBot 事件实现，尽量获取发送者 QQ/ID。"""

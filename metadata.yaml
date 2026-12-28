@@ -2,6 +2,6 @@ name: astrbot_plugin_for_yuuri # 插件唯一识别名，以 astrbot_plugin_ 前
 display_name: ForYuuri # 用于展示的名字，可以是方便人类阅读的名字（需要版本 >= v4.5.0，低版本不会报错，请放心填写）
 desc: for_yuuri_in_python # 插件简短描述
 short_desc: for_yuuri
-version: v1.2.18 # 插件版本号。格式：v1.2.11 或者 v1.1
+version: v1.2.19 # 插件版本号。格式：v1.2.11 或者 v1.1
 author: mgKze # 作者
 repo: https://github.com/MorningKaze/for_yuuri # 插件的仓库地址

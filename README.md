@@ -2,7 +2,7 @@
 
 一款为可爱的尤莉量身定制的 AstrBot 插件 / A plugin tailored for the adorable Yuuri.
 
-当前版本：v1.2.18。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.2.19。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 本插件专为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 开发，目前包含 MC百科搜索、osu! 查询、猫猫图、Minecraft 服务器状态查询等功能。
 
@@ -76,7 +76,7 @@ AstrBot 控制台按服名记录实际 RCON 命令和返回结果，游戏规则
 /osu unbind
 ```
 
-`/osu recent` 会调用 osu! legacy API 获取最近游玩记录，并使用 HTML 模板渲染为图片。
+`/osu recent` 会调用 osu! legacy API 获取最近游玩记录，并使用 800 × 568 的 HTML 卡片展示成绩。
 
 模板位置：
 
